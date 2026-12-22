@@ -52,6 +52,12 @@ async function withRenew(fn) {
   }
 }
 
+// Sin sesión, el Inicio y la búsqueda global quedan vacíos: un error saldría como «El Inicio no cargó» antes de poder verificar.
+async function quietWithoutSession(fn) {
+  if (!cookieHeader()) return [];
+  try { return await fn(); } catch (e) { if (isAuthError(e)) return []; throw e; }
+}
+
 function appHeaders(extra) {
   const h = { Accept: "application/json", "User-Agent": BROWSER_UA, Referer: WEB_BASE + "/", Origin: WEB_BASE, ...(extra || {}) };
   const ck = cookieHeader();
@@ -83,7 +89,7 @@ function withQuery(url, params) {
 async function readOk(res, url) {
   if (res.status === 401 || res.status === 403) {
     throw kino.error("auth_required", `HTTP ${res.status}: ${url}`, {
-      userMessage: "Tu sesión de BettixMusic venció. Abre los ajustes del plugin y toca «Verificar» para renovarla.",
+      userMessage: "BettixMusic necesita verificación. Abre los ajustes del plugin y toca «Verificar».",
     });
   }
   if (res.status < 200 || res.status >= 300) throw kino.error(res.status === 404 ? "not_found" : "unavailable", `HTTP ${res.status}: ${url}`);
@@ -158,7 +164,9 @@ export async function section({ tab } = {}) {
 }
 
 // Home: array de filas (protocolo de Kino: home devuelve array directo, no { rows }).
-export async function home() {
+export async function home() { return quietWithoutSession(homeRows); }
+
+async function homeRows() {
   const r = await withRenew(() => apiGet("api/music/trending"));
   const data = (r && r.data) || {};
   const songs = (data.songs || []).map(toSong).filter(Boolean);
@@ -169,9 +177,8 @@ export async function home() {
 // Search: recibe { q, type, ... } (protocolo Kino).
 export async function search(query) {
   const q = (typeof query === "string" ? query : (query && query.q) || "").trim();
-  if (!q) return { items: [] };
-  const r = await withRenew(() => apiGet("api/music/search", { q }));
-  return { items: extractSongs(r).map(toSong).filter(Boolean) };
+  if (!q) return [];
+  return quietWithoutSession(async () => extractSongs(await withRenew(() => apiGet("api/music/search", { q }))).map(toSong).filter(Boolean));
 }
 
 // Categories: géneros para la vista de Explorar.
@@ -209,16 +216,27 @@ export async function resolve(ref) {
 
 // Action: solo "verificar" (abrir visualBrowser para pasar el Turnstile y obtener bx_web).
 export async function action(key) {
-  if (key === "verificar") {
-    const vb = kino.visualBrowser;
-    if (!vb) throw kino.error("unavailable", "visualBrowser no disponible en esta versión de Kino");
-    return vb.open({
+  if (key !== "verificar") return;
+  if (!kino.visualBrowser || !kino.visualBrowser.available) {
+    return { message: "Este aparato no puede abrir la ventana. Entra a cinebetix.com en un navegador, copia la cookie bx_web y pégala en el campo de abajo." };
+  }
+  try {
+    const r = await kino.visualBrowser.open({
       url: WEB_BASE + "/",
-      hide: VERIFY_HIDE,
+      title: "Verificación",
       doneWhen: { cookies: ["bx_web"] },
       collect: { cookies: ["bx_web"], storeAs: { setting: "cookieHeader", format: "header" } },
       userAgent: "browser",
+      hide: VERIFY_HIDE,
+      timeoutMs: 300000,
     });
+    if (r.status === "done" && r.stored) {
+      try { kino.storage.set("bxWeb", ""); } catch (e) { /* sin storage */ } // la renovada en oculto taparía la nueva
+      return { message: "Verificado ✓ Ya puedes usar BettixMusic." };
+    }
+    if (r.status === "timeout") return { message: "Se agotó el tiempo. Intenta de nuevo." };
+    return { message: "No se completó la verificación." };
+  } catch (e) {
+    return { message: "No se pudo abrir la verificación: " + ((e && e.message) || "error") };
   }
-  throw kino.error("not_found", "acción desconocida: " + String(key).slice(0, 40));
 }

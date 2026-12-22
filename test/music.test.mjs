@@ -20,6 +20,8 @@ const SEARCH = JSON.stringify({ success: true, data: { songs: [SONG] } });
 const CATEGORY = JSON.stringify({ success: true, data: { songs: [SONG] } });
 const STREAM = JSON.stringify({ success: true, streamUrl: "/api/music/cached/JseJETvMtHY?v=2", cached: true, quality: "Máxima Calidad" });
 
+const SESSION = { cookieHeader: "bx_web=prueba" };
+
 function server() {
   const asked = [];
   const fetchImpl = async (url) => {
@@ -42,7 +44,7 @@ async function run(fn, args, config, fetchImpl) {
 
 test("home devuelve fila de tendencias", async () => {
   const { fetchImpl, asked } = server();
-  const result = await run("home", [], {}, fetchImpl);
+  const result = await run("home", [], SESSION, fetchImpl);
   // home() devuelve array de filas directamente (protocolo Kino)
   assert.ok(Array.isArray(result) && result.length > 0, "debe tener rows");
   assert.strictEqual(result[0].id, "trending");
@@ -52,7 +54,7 @@ test("home devuelve fila de tendencias", async () => {
 
 test("home mapea campos de canción", async () => {
   const { fetchImpl } = server();
-  const result = await run("home", [], {}, fetchImpl);
+  const result = await run("home", [], SESSION, fetchImpl);
   const song = result[0].items[0];
   assert.strictEqual(song.id, "JseJETvMtHY");
   assert.strictEqual(song.ref, "song:JseJETvMtHY");
@@ -64,7 +66,7 @@ test("home mapea campos de canción", async () => {
 
 test("search devuelve canciones", async () => {
   const { fetchImpl, asked } = server();
-  const result = await run("search", ["shakira"], {}, fetchImpl);
+  const result = await run("search", ["shakira"], SESSION, fetchImpl);
   assert.ok(Array.isArray(result.items) && result.items.length > 0);
   assert.ok(result.items[0].kind === "music");
   assert.ok(asked.some(u => u.includes("/api/music/search")));
@@ -120,4 +122,27 @@ test("section no oculta el error si la sesión falla", async () => {
   const denied = async () => new Response("{}", { status: 401 });
   await assert.rejects(() => run("section", [], {}, denied));
   await assert.rejects(() => run("section", ["generos"], {}, denied));
+});
+
+test("sin sesión o con la sesión vencida, home y search quedan vacíos sin error", async () => {
+  const denied = async () => new Response("{}", { status: 401 });
+  for (const config of [{}, SESSION]) {
+    assert.deepStrictEqual(await run("home", [], config, denied), []);
+    assert.deepStrictEqual((await run("search", ["x"], config, denied)).items, []);
+  }
+});
+
+test("home sí avisa si el servidor falla", async () => {
+  await assert.rejects(() => run("home", [], SESSION, async () => new Response("{}", { status: 500 })));
+});
+
+test("verificar descarta la cookie vieja y confirma", async () => {
+  const store = { bxWeb: "bx_web=vieja" };
+  globalThis.kino = {
+    storage: { get: (k) => store[k], set: (k, v) => { store[k] = v; } },
+    visualBrowser: { available: true, open: async () => ({ status: "done", stored: true }) },
+  };
+  const { action } = await import("../plugin.js");
+  assert.match((await action("verificar")).message, /Verificado/);
+  assert.strictEqual(store.bxWeb, "");
 });
