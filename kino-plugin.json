@@ -1,12 +1,12 @@
 {
   "id": "bettixmusic",
   "name": "BettixMusic",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "apiVersion": 37,
   "entry": "plugin.js",
   "visualBrowser": true,
   "browser": true,
-  "description": "Música en streaming de Bettix — tendencias, géneros, búsqueda",
+  "description": "Escucha las canciones del momento, explora por género y busca tus artistas favoritos",
   "author": "xuper-plugin",
   "discoverable": false,
   "hosts": [
@@ -55,6 +55,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "47bc59c8428c2cb07a8a47cc1887681efc5be14279388e36d7b9cd3cd974baa607f2205e723baa3c703856563d0ba1716eb0b0b63e0cabb168af08d387f09b03"
+    "value": "b71f84836cc4cfc7dade41043ff61210e3db779f8fed913a91edaed1e6b4913a92f11ac63b2fef2be82d2e253c7545065dcf82a7df6708fb5bb1c918d5015d08"
   }
 }
