@@ -52,5 +52,9 @@
       "type": "toggle",
       "default": false
     }
-  ]
+  ],
+  "signature": {
+    "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
+    "value": "a46f9374f7c465353d6417117dac3c969042c936521ef16ff02ee99a42bbfb091f5dea5aac08ef08e2c7b0da17e96ed1dfc28ce9281a676d2ae311116730d901"
+  }
 }

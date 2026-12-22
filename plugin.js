@@ -142,15 +142,18 @@ export async function section({ tab } = {}) {
   ];
   const chosen = tab === "generos" ? "generos" : "inicio";
   if (chosen === "generos") {
-    const items = GENRES.map((g) => ({ id: g.id, title: g.title, ref: "cat:" + g.id }));
-    return { tabs, tab: chosen, rows: [{ id: "genres", title: "Géneros", items }] };
+    const row = async (g) => ({ id: g.id, title: g.title, ref: "cat:" + g.id, items: (await browse("cat:" + g.id)).items });
+    // El primero va solo: si la sesión venció, la renueva una vez y no ocho en paralelo.
+    const first = await row(GENRES[0]);
+    const rest = await Promise.all(GENRES.slice(1).map((g) => row(g).catch(() => null)));
+    return { tabs, tab: chosen, rows: [first, ...rest].filter((x) => x && x.items.length) };
   }
-  const r = await withRenew(() => apiGet("api/music/trending")).catch(() => null);
+  const r = await withRenew(() => apiGet("api/music/trending"));
   const data = (r && r.data) || {};
   const songs = (data.songs || []).map(toSong).filter(Boolean);
   const rows = songs.length ? [{ id: "trending", title: "Tendencias", items: songs }] : [];
   const answer = { tabs, tab: chosen, rows };
-  if (songs.length) answer.hero = songs[0];
+  if (songs.length) answer.hero = { title: songs[0].title, text: songs[0].artist, image: songs[0].poster };
   return answer;
 }
 

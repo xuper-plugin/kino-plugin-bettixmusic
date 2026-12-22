@@ -104,3 +104,20 @@ test("resolve con ref inválido lanza not_found", async () => {
   const { fetchImpl } = server();
   await assert.rejects(() => run("resolve", ["vod:123"], {}, fetchImpl), /not_found/i);
 });
+
+test("section muestra tendencias con portada y una fila por género", async () => {
+  const { fetchImpl } = server();
+  const inicio = await run("section", [], {}, fetchImpl);
+  assert.strictEqual(inicio.rows[0].items.length, 2);
+  assert.strictEqual(inicio.hero.text, "Bad Bunny");
+  assert.ok(inicio.hero.image);
+  const generos = await run("section", ["generos"], {}, fetchImpl);
+  assert.ok(generos.rows.length > 1);
+  assert.ok(generos.rows.every((r) => r.items.length && r.ref.startsWith("cat:")));
+});
+
+test("section no oculta el error si la sesión falla", async () => {
+  const denied = async () => new Response("{}", { status: 401 });
+  await assert.rejects(() => run("section", [], {}, denied));
+  await assert.rejects(() => run("section", ["generos"], {}, denied));
+});
