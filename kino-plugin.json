@@ -1,12 +1,12 @@
 {
   "id": "bettixmusic",
   "name": "BettixMusic",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "apiVersion": 37,
   "entry": "plugin.js",
   "visualBrowser": true,
   "browser": true,
-  "description": "Escucha las canciones del momento, explora por género y busca tus artistas favoritos",
+  "description": "Escucha las canciones del momento con su letra, explora por género y guarda tus favoritas",
   "author": "xuper-plugin",
   "discoverable": false,
   "hosts": [
@@ -20,7 +20,9 @@
     "browse",
     "episodes",
     "resolve",
-    "screen"
+    "screen",
+    "queue",
+    "lyrics"
   ],
   "screen": {
     "label": "BettixMusic",
@@ -38,10 +40,10 @@
   },
   "color": "#7C3AED",
   "theme": {
-    "accent": "#7C3AED",
-    "onAccent": "#FFFFFF",
+    "accent": "#FFC857",
+    "onAccent": "#1B1030",
     "background": "#0A0810",
-    "surface": "#140F1E"
+    "surface": "#1A1425"
   },
   "icon": "icon.png",
   "settings": [
@@ -60,6 +62,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "a0629b3a6250b116f322410be5771558a9741422192187324a08b5fc9fb4846d34db247feeddf43f7642733600b76a3c35c88dfd23c6dfef4da4907b1b11340e"
+    "value": "885627b0561002c46f94b3d5e347ed44d13d4d8d8ca935e85f7c1a82558e7264e2b37fd2c417b2124b0340ebdbad451ce5f547b9531da87ef31d4f17859ce10c"
   }
 }
