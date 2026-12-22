@@ -43,9 +43,8 @@ async function renewHidden(why) {
 
 function isAuthError(e) { return e && (e.code === "auth_required" || e.kinoCode === "auth_required"); }
 
-// Envuelve una llamada: si lanza auth_required intenta renovar en oculto y reintenta una vez.
+// Solo para resolve (Kino no permite la ventana oculta en otro lado): si lanza auth_required intenta renovar en oculto y reintenta una vez.
 async function withRenew(fn) {
-  if (kino.config.get("probarOculto")) await renewHidden("forzado");
   try { return await fn(); } catch (e) {
     if (!isAuthError(e) || !(await renewHidden("401"))) throw e;
     return fn();
@@ -138,47 +137,123 @@ const GENRES = [
   { id: "latin", title: "Latina" },
 ];
 
+// Canciones de una búsqueda, de un género o, sin ninguno, las tendencias.
+async function songsFor({ q, cat }) {
+  const r = q ? await apiGet("api/music/search", { q })
+    : await apiGet(cat ? "api/music/category/" + encodeURIComponent(cat) : "api/music/trending");
+  return extractSongs(r).map(toSong).filter(Boolean);
+}
+
+// ==================== PANTALLA ====================
+const TOP = "top";
+const MAX_SONGS = 60; // Kino admite 600 nodos por pantalla
+const tw = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
+
+function songRow(s) {
+  const k = "s-" + s.id;
+  return { type: "Row", key: k, gap: 12, padding: 8, radius: "medium", background: "surface", crossAxisAlignment: "center",
+    onTap: { go: { play: { ref: s.ref, kind: "music", id: s.id, title: s.title } } }, children: [
+      { type: "Image", key: k + "I", ...(s.poster ? { url: s.poster } : {}), w: 64, h: 64, aspect: "1:1", fit: "cover", radius: "small", alt: "",
+        fallback: { type: "Icon", key: k + "F", name: "music", size: 32, color: "muted" } },
+      { type: "Column", key: k + "T", flex: 1, gap: 4, crossAxisAlignment: "start", children: [
+        { type: "Text", key: k + "N", style: "p", bold: true, maxLines: 1, text: s.title },
+        ...(s.artist ? [{ type: "Text", key: k + "A", style: "caption", color: "muted", maxLines: 1, text: s.artist }] : [])] },
+      { type: "Icon", key: k + "P", name: "play", size: 24, color: "primary" }] };
+}
+
+function bodyOf(st) {
+  if (st.needsAuth) return [
+    { type: "emptyState", key: "auth", icon: "lock", ...tw("Verifica para escuchar", "Verify to listen", "title"), ...tw("Se abre una ventana, pasas un control de unos segundos y vuelves aquí.", "A window opens, you pass a check of a few seconds and come back here.") },
+    { type: "ElevatedButton", key: "authB", icon: "lock", ...tw("Verificar", "Verify", "labelText"), onPressed: { event: "verificar" } }];
+  const pick = st.pick || TOP;
+  const list = st.failed
+    ? [{ type: "MaterialBanner", key: "fail", role: "error", ...tw("No se pudo cargar. Revisa tu conexión.", "Could not load. Check your connection."), action: { ...tw("Reintentar", "Retry", "label"), onTap: { event: "retry" } } }]
+    : !st.songs ? [1, 2, 3, 4, 5].map((i) => ({ type: "Skeleton", key: "sk" + i, shape: "block", h: 80 }))
+      : st.songs.length ? [{ type: "GridView", key: "songs-" + (st.q ? "q" : pick), columns: { compact: 1, medium: 2, expanded: 3 }, gap: 8, children: st.songs.map(songRow) }]
+        : [{ type: "emptyState", key: "none", icon: "music", ...tw("No hay canciones aquí", "No songs here", "title"), ...tw("Prueba con otra búsqueda u otro género.", "Try another search or genre.") }];
+  return [
+    { type: "TextField", key: "q", kind: "search", ...tw("Buscar canción o artista", "Find a song or artist", "labelText"), maxLength: 80, value: st.q || "", onSubmitted: "search", trailingIcon: "search", ...tw("Buscar", "Search", "trailingLabel"), onTrailingTap: "search" },
+    { type: "SingleChildScrollView", key: "catS", direction: "horizontal", children: [{ type: "Chips", key: "cat", ...(st.q ? {} : { value: pick }), onChanged: "cat",
+      options: [{ value: TOP, label: "Tendencias", labelEn: "Trending" }, ...GENRES.map((g) => ({ value: g.id, label: g.title }))] }] },
+    ...list];
+}
+
+async function load({ q = "", pick = TOP }) {
+  if (!cookieHeader()) return { state: { needsAuth: true } };
+  const base = { needsAuth: null, failed: null, q, pick };
+  try { return { state: { ...base, songs: (await songsFor({ q, cat: pick === TOP ? "" : pick })).slice(0, MAX_SONGS) } }; } catch (e) {
+    kino.log("pantalla: falló", q ? "búsqueda" : pick, (e && e.message) || "");
+    if (isAuthError(e)) return { state: { needsAuth: true } };
+    return { state: { ...base, songs: [], failed: !(e && (e.code === "not_found" || e.kinoCode === "not_found")) } };
+  }
+}
+
+async function verifyWindow(thenEvent) {
+  if (!kino.visualBrowser || !kino.visualBrowser.available)
+    return tw("Este aparato no puede abrir la ventana. Pega la cookie en los ajustes del plugin.", "This device can't open the window. Paste the cookie in the plugin's settings.");
+  try {
+    const r = await kino.visualBrowser.open({
+      url: WEB_BASE + "/",
+      title: "Verificación",
+      doneWhen: { cookies: ["bx_web"] },
+      collect: { cookies: ["bx_web"], storeAs: { setting: "cookieHeader", format: "header", ...(thenEvent ? { thenEvent } : {}) } },
+      userAgent: "browser",
+      hide: VERIFY_HIDE,
+      timeoutMs: 300000,
+    });
+    if (r.status === "done" && r.stored) { forgetRenewed(); return tw("Verificación lista.", "Verification done."); }
+    if (r.status === "timeout") return tw("Se agotó el tiempo. Intenta de nuevo.", "Timed out. Try again.");
+    return tw("No se completó la verificación.", "Verification not completed.");
+  } catch (e) {
+    kino.log("verificar falló", (e && e.message) || "");
+    return tw("No se pudo abrir la verificación.", "Could not open the verification.");
+  }
+}
+
+// La cookie renovada en oculto gana sobre la del ajuste: tras verificar hay que soltarla.
+function forgetRenewed() { try { kino.storage.set("bxWeb", ""); } catch (e) { /* sin storage */ } }
+
 // ==================== EXPORTS ====================
 
-// Section: vista de sección con pestañas (Tendencias / Géneros).
-export async function section({ tab } = {}) {
-  const tabs = [
-    { id: "inicio", label: "Tendencias" },
-    { id: "generos", label: "Géneros" },
-  ];
-  const chosen = tab === "generos" ? "generos" : "inicio";
-  if (chosen === "generos") {
-    const row = async (g) => ({ id: g.id, title: g.title, ref: "cat:" + g.id, items: (await browse("cat:" + g.id)).items });
-    // El primero va solo: si la sesión venció, la renueva una vez y no ocho en paralelo.
-    const first = await row(GENRES[0]);
-    const rest = await Promise.all(GENRES.slice(1).map((g) => row(g).catch(() => null)));
-    return { tabs, tab: chosen, rows: [first, ...rest].filter((x) => x && x.items.length) };
-  }
-  const r = await withRenew(() => apiGet("api/music/trending"));
-  const data = (r && r.data) || {};
-  const songs = (data.songs || []).map(toSong).filter(Boolean);
-  const rows = songs.length ? [{ id: "trending", title: "Tendencias", items: songs }] : [];
-  const answer = { tabs, tab: chosen, rows };
-  if (songs.length) answer.hero = { title: songs[0].title, text: songs[0].artist, image: songs[0].poster };
-  return answer;
+export async function screen(ctx) {
+  const st = (ctx && ctx.state) || {};
+  return { type: "Scaffold",
+    appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false,
+      leading: { type: "IconButton", key: "close", icon: "arrow_back", ...tw("Volver", "Back", "labelText"), onPressed: { go: { close: true } } },
+      title: { type: "Text", key: "brand", style: "h4", bold: true, text: "BettixMusic" } },
+    body: { type: "SingleChildScrollView", key: "body", flex: 1, gap: 16, crossAxisAlignment: "stretch",
+      padding: { compact: { top: 8, bottom: 24, start: 16, end: 16 }, expanded: { top: 8, bottom: 32, start: 48, end: 48 } }, children: bodyOf(st) } };
 }
+
+export async function screenEvent(ev) {
+  const st = (ev && ev.state) || {};
+  const raw = ev.value != null ? ev.value : ev.arg;
+  const val = String((Array.isArray(raw) ? raw[0] : raw) || ""); // Chips puede mandar su elección como lista de uno
+  switch (ev.name) {
+    case "open": return load({});
+    case "retry": return load(st);
+    case "cat": return load({ pick: val || st.pick });
+    case "search": return load({ q: val.trim(), pick: st.pick });
+    case "verificar": return { toast: await verifyWindow("verificado") };
+    case "verificado": forgetRenewed(); return load(st);
+    default: return null;
+  }
+}
+
 
 // Home: array de filas (protocolo de Kino: home devuelve array directo, no { rows }).
 export async function home() { return quietWithoutSession(homeRows); }
 
 async function homeRows() {
-  const r = await withRenew(() => apiGet("api/music/trending"));
-  const data = (r && r.data) || {};
-  const songs = (data.songs || []).map(toSong).filter(Boolean);
-  if (!songs.length) return [];
-  return [{ id: "trending", title: "BettixMusic — Tendencias", items: songs }];
+  const songs = await songsFor({});
+  return songs.length ? [{ id: "trending", title: "BettixMusic — Tendencias", items: songs }] : [];
 }
 
 // Search: recibe { q, type, ... } (protocolo Kino).
 export async function search(query) {
   const q = (typeof query === "string" ? query : (query && query.q) || "").trim();
   if (!q) return [];
-  return quietWithoutSession(async () => extractSongs(await withRenew(() => apiGet("api/music/search", { q }))).map(toSong).filter(Boolean));
+  return quietWithoutSession(async () => songsFor({ q }));
 }
 
 // Categories: géneros para la vista de Explorar.
@@ -189,8 +264,7 @@ export async function categories() {
 // Browse: canciones de un género.
 export async function browse(ref) {
   const slug = ref.startsWith("cat:") ? ref.slice(4) : ref;
-  const r = await withRenew(() => apiGet("api/music/category/" + encodeURIComponent(slug)));
-  return { items: extractSongs(r).map(toSong).filter(Boolean) };
+  return { items: await songsFor({ cat: slug }) };
 }
 
 // Episodes: una canción individual tiene un solo episodio (ella misma).
@@ -214,29 +288,7 @@ export async function resolve(ref) {
   return { url: absUrl(r.streamUrl), headers: streamHeaders() };
 }
 
-// Action: solo "verificar" (abrir visualBrowser para pasar el Turnstile y obtener bx_web).
 export async function action(key) {
   if (key !== "verificar") return;
-  if (!kino.visualBrowser || !kino.visualBrowser.available) {
-    return { message: "Este aparato no puede abrir la ventana. Entra a cinebetix.com en un navegador, copia la cookie bx_web y pégala en el campo de abajo." };
-  }
-  try {
-    const r = await kino.visualBrowser.open({
-      url: WEB_BASE + "/",
-      title: "Verificación",
-      doneWhen: { cookies: ["bx_web"] },
-      collect: { cookies: ["bx_web"], storeAs: { setting: "cookieHeader", format: "header" } },
-      userAgent: "browser",
-      hide: VERIFY_HIDE,
-      timeoutMs: 300000,
-    });
-    if (r.status === "done" && r.stored) {
-      try { kino.storage.set("bxWeb", ""); } catch (e) { /* sin storage */ } // la renovada en oculto taparía la nueva
-      return { message: "Verificado ✓ Ya puedes usar BettixMusic." };
-    }
-    if (r.status === "timeout") return { message: "Se agotó el tiempo. Intenta de nuevo." };
-    return { message: "No se completó la verificación." };
-  } catch (e) {
-    return { message: "No se pudo abrir la verificación: " + ((e && e.message) || "error") };
-  }
+  return { message: (await verifyWindow()).text };
 }

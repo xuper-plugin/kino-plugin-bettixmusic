@@ -1,7 +1,7 @@
 {
   "id": "bettixmusic",
   "name": "BettixMusic",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "apiVersion": 37,
   "entry": "plugin.js",
   "visualBrowser": true,
@@ -19,10 +19,22 @@
     "home",
     "browse",
     "episodes",
-    "resolve"
+    "resolve",
+    "screen"
   ],
-  "section": {
-    "label": "Música"
+  "screen": {
+    "label": "BettixMusic",
+    "labelEn": "BettixMusic",
+    "icon": "music",
+    "menuOpens": "screen",
+    "opensFrom": [
+      "menu",
+      "settings"
+    ],
+    "settingsButton": {
+      "label": "Abrir app",
+      "labelEn": "Open app"
+    }
   },
   "color": "#7C3AED",
   "theme": {
@@ -44,17 +56,10 @@
       "label": "Cookie de sesión (o pégala a mano)",
       "labelEn": "Session cookie (or paste by hand)",
       "type": "password"
-    },
-    {
-      "key": "probarOculto",
-      "label": "Probar verificación oculta (debug)",
-      "labelEn": "Test hidden verification (debug)",
-      "type": "toggle",
-      "default": false
     }
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "b71f84836cc4cfc7dade41043ff61210e3db779f8fed913a91edaed1e6b4913a92f11ac63b2fef2be82d2e253c7545065dcf82a7df6708fb5bb1c918d5015d08"
+    "value": "a0629b3a6250b116f322410be5771558a9741422192187324a08b5fc9fb4846d34db247feeddf43f7642733600b76a3c35c88dfd23c6dfef4da4907b1b11340e"
   }
 }

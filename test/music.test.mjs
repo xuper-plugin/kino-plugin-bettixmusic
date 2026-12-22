@@ -74,20 +74,20 @@ test("search devuelve canciones", async () => {
 
 test("browse devuelve canciones del género", async () => {
   const { fetchImpl, asked } = server();
-  const result = await run("browse", ["cat:urbano"], {}, fetchImpl);
+  const result = await run("browse", ["cat:urbano"], SESSION, fetchImpl);
   assert.ok(Array.isArray(result.items) && result.items.length > 0);
   assert.ok(asked.some(u => u.includes("/api/music/category/urbano")));
 });
 
 test("browse funciona sin prefijo cat:", async () => {
   const { fetchImpl } = server();
-  const result = await run("browse", ["urbano"], {}, fetchImpl);
+  const result = await run("browse", ["urbano"], SESSION, fetchImpl);
   assert.ok(Array.isArray(result.items) && result.items.length > 0);
 });
 
 test("episodes devuelve un único episodio para una canción", async () => {
   const { fetchImpl } = server();
-  const result = await run("episodes", ["song:JseJETvMtHY"], {}, fetchImpl);
+  const result = await run("episodes", ["song:JseJETvMtHY"], SESSION, fetchImpl);
   assert.ok(Array.isArray(result.episodes));
   assert.strictEqual(result.episodes.length, 1);
   assert.strictEqual(result.episodes[0].ref, "song:JseJETvMtHY");
@@ -95,7 +95,7 @@ test("episodes devuelve un único episodio para una canción", async () => {
 
 test("resolve llama a /api/music/stream/{id} y devuelve URL absoluta", async () => {
   const { fetchImpl, asked } = server();
-  const result = await run("resolve", ["song:JseJETvMtHY"], {}, fetchImpl);
+  const result = await run("resolve", ["song:JseJETvMtHY"], SESSION, fetchImpl);
   assert.ok(result.url, "debe tener url");
   assert.ok(result.url.startsWith("https://cinebetix.com/api/music/cached/"), `URL inesperada: ${result.url}`);
   assert.ok(result.headers && result.headers["User-Agent"], "debe mandar User-Agent");
@@ -104,24 +104,7 @@ test("resolve llama a /api/music/stream/{id} y devuelve URL absoluta", async () 
 
 test("resolve con ref inválido lanza not_found", async () => {
   const { fetchImpl } = server();
-  await assert.rejects(() => run("resolve", ["vod:123"], {}, fetchImpl), /not_found/i);
-});
-
-test("section muestra tendencias con portada y una fila por género", async () => {
-  const { fetchImpl } = server();
-  const inicio = await run("section", [], {}, fetchImpl);
-  assert.strictEqual(inicio.rows[0].items.length, 2);
-  assert.strictEqual(inicio.hero.text, "Bad Bunny");
-  assert.ok(inicio.hero.image);
-  const generos = await run("section", ["generos"], {}, fetchImpl);
-  assert.ok(generos.rows.length > 1);
-  assert.ok(generos.rows.every((r) => r.items.length && r.ref.startsWith("cat:")));
-});
-
-test("section no oculta el error si la sesión falla", async () => {
-  const denied = async () => new Response("{}", { status: 401 });
-  await assert.rejects(() => run("section", [], {}, denied));
-  await assert.rejects(() => run("section", ["generos"], {}, denied));
+  await assert.rejects(() => run("resolve", ["vod:123"], SESSION, fetchImpl), /not_found/i);
 });
 
 test("sin sesión o con la sesión vencida, home y search quedan vacíos sin error", async () => {
@@ -143,6 +126,40 @@ test("verificar descarta la cookie vieja y confirma", async () => {
     visualBrowser: { available: true, open: async () => ({ status: "done", stored: true }) },
   };
   const { action } = await import("../plugin.js");
-  assert.match((await action("verificar")).message, /Verificado/);
+  assert.match((await action("verificar")).message, /Verificación lista/);
   assert.strictEqual(store.bxWeb, "");
+});
+
+async function press(name, value, { cookie = "bx_web=x", state = {}, status = 200 } = {}) {
+  const asked = [];
+  globalThis.kino = {
+    config: { get: () => cookie }, storage: { get: () => "", set() {} }, log() {},
+    error: (code, msg) => Object.assign(new Error(msg), { code }),
+    fetch: async (u) => { asked.push(new URL(u).pathname); return new Response(status === 200 ? TRENDING : "{}", { status }); },
+  };
+  const p = await import("../plugin.js");
+  const answer = await p.screenEvent({ name, value, state });
+  return { state: answer.state, asked, view: JSON.stringify(await p.screen({ state: answer.state })) };
+}
+
+test("pantalla: sin sesión ofrece Verificar y no pide nada", async () => {
+  const r = await press("open", undefined, { cookie: "" });
+  assert.deepStrictEqual(r.asked, []);
+  assert.match(r.view, /"event":"verificar"/);
+});
+
+test("pantalla: con la sesión vencida vuelve a ofrecer Verificar", async () => {
+  assert.match((await press("open", undefined, { status: 401 })).view, /"event":"verificar"/);
+});
+
+test("pantalla: tras verificar carga tendencias que se pueden reproducir", async () => {
+  const r = await press("verificado", undefined, { state: { needsAuth: true } });
+  assert.deepStrictEqual(r.asked, ["/api/music/trending"]);
+  assert.match(r.view, /"play":\{"ref":"song:JseJETvMtHY","kind":"music"/);
+});
+
+test("pantalla: género y búsqueda piden lo suyo; un fallo ofrece Reintentar", async () => {
+  assert.deepStrictEqual((await press("cat", ["urbano"])).asked, ["/api/music/category/urbano"]);
+  assert.deepStrictEqual((await press("search", " shakira ")).asked, ["/api/music/search"]);
+  assert.match((await press("open", undefined, { status: 500 })).view, /"event":"retry"/);
 });
