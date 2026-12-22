@@ -1,0 +1,7 @@
+.kino-cookies.json
+.kino-storage.json
+.kino-secrets.json
+.kino-shared.json
+*.pem
+node_modules/
+.superpowers/

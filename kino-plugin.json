@@ -1,0 +1,56 @@
+{
+  "id": "bettixmusic",
+  "name": "BettixMusic",
+  "version": "0.1.0",
+  "apiVersion": 37,
+  "entry": "plugin.js",
+  "visualBrowser": true,
+  "browser": true,
+  "description": "Música en streaming de Bettix — tendencias, géneros, búsqueda",
+  "author": "xuper-plugin",
+  "discoverable": false,
+  "hosts": [
+    "cinebetix.com",
+    "yt3.googleusercontent.com"
+  ],
+  "streamHosts": "any",
+  "capabilities": [
+    "search",
+    "home",
+    "browse",
+    "episodes",
+    "resolve"
+  ],
+  "section": {
+    "label": "Música"
+  },
+  "color": "#7C3AED",
+  "theme": {
+    "accent": "#7C3AED",
+    "onAccent": "#FFFFFF",
+    "background": "#0A0810",
+    "surface": "#140F1E"
+  },
+  "icon": "icon.png",
+  "settings": [
+    {
+      "key": "verificar",
+      "label": "Verificar (pasar el control humano)",
+      "labelEn": "Verify (pass the human check)",
+      "type": "action"
+    },
+    {
+      "key": "cookieHeader",
+      "label": "Cookie de sesión (o pégala a mano)",
+      "labelEn": "Session cookie (or paste by hand)",
+      "type": "password"
+    },
+    {
+      "key": "probarOculto",
+      "label": "Probar verificación oculta (debug)",
+      "labelEn": "Test hidden verification (debug)",
+      "type": "toggle",
+      "default": false
+    }
+  ]
+}
