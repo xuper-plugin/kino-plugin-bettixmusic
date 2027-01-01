@@ -2,18 +2,21 @@
 // little in a lighter sound; with internet the best one is still what plays. Kino gives a plugin 16 MB: about seven songs.
 import { songCopy } from "./audio.js";
 import { read, session, write } from "./library.js";
+import { wordsOf } from "./lyrics.js";
 
 const PART = 524288; // one of the sizes Kino reads a plugin's stream in, so a read is one stored part as it is
 const ROOM = 11500000; // of the 16 MB, a third goes in the base64 and a little is left for the favourites
 const AHEAD = 3, PER_CALL = 2, WORK_MS = 11000;
-const SKIPPING_MS = 30000;
 
 const keyOf = (id, n) => "a:" + id + ":" + n;
 const list = () => read("saved").filter((x) => x && x.id && x.size > 0);
 /** The songs that are whole on the device, newest first. */
 export const savedSongs = () => list().filter((x) => x.got >= x.size);
 
-function drop(x) { for (let n = 0; n * PART < x.size; n++) kino.storage.remove(keyOf(x.id, n)); }
+/** The lyrics kept with a saved song, or null. */
+export function savedWords(id) { try { return JSON.parse(kino.storage.get("ly:" + id) || "null"); } catch (e) { return null; } }
+
+function drop(x) { kino.storage.remove("ly:" + x.id); for (let n = 0; n * PART < x.size; n++) kino.storage.remove(keyOf(x.id, n)); }
 export function clearSaved() { list().forEach(drop); write("saved", []); }
 
 /** The stream of a saved song, or null. */
@@ -57,6 +60,8 @@ async function save(song, until) {
     x.got = mine.got = end;
     write("saved", now);
   }
+  const words = until - Date.now() > 2500 && !savedWords(x.id) ? await wordsOf(song).catch(() => null) : null;
+  if (words) kino.storage.set("ly:" + x.id, JSON.stringify(words));
   return true;
 }
 
@@ -75,11 +80,4 @@ export async function saveAhead(id) {
   } finally {
     busy = false;
   }
-}
-
-/** Whether the person is listening, not jumping from song to song: a jump must not find the plugin busy. */
-export function listening() {
-  const before = Number(kino.storage.get("changedAt")) || 0, now = Date.now();
-  kino.storage.set("changedAt", String(now));
-  return now - before > SKIPPING_MS;
 }

@@ -1,17 +1,18 @@
 {
   "id": "bettixmusic",
   "name": "BettixMusic",
-  "version": "0.4.0",
-  "apiVersion": 37,
+  "version": "0.5.0",
+  "apiVersion": 44,
   "entry": "plugin.js",
   "browser": true,
-  "description": "Escucha las canciones del momento con su letra, explora por género y guarda tus favoritas",
+  "description": "Tu propia emisora: aprende de lo que oyes, sin cuenta, y arma música a tu gusto",
   "author": "xuper-plugin",
   "discoverable": false,
   "hosts": [
     "music.youtube.com",
     "www.youtube.com",
-    "*.googlevideo.com"
+    "*.googlevideo.com",
+    "lrclib.net"
   ],
   "capabilities": [
     "search",
@@ -24,7 +25,9 @@
     "lyrics",
     "storageLarge",
     "byteSource",
-    "download"
+    "download",
+    "ai",
+    "playerSlot"
   ],
   "screen": {
     "label": "BettixMusic",
@@ -38,14 +41,49 @@
     "settingsButton": {
       "label": "Abrir app",
       "labelEn": "Open app"
-    }
+    },
+    "fonts": [
+      {
+        "id": "fuerte",
+        "path": "fonts/fuerte.ttf",
+        "sha256": "06d4a8a02186f3e04f95784e1c4b24b284007857f95561a0a92189df063cd474",
+        "bytes": 26548
+      },
+      {
+        "id": "fina",
+        "path": "fonts/fina.ttf",
+        "sha256": "a2ba9fdfd0796e66737c37b52aa2a4bd2db657a37613deadae684a8c98964132",
+        "bytes": 26028
+      }
+    ]
   },
   "color": "#7C3AED",
   "theme": {
     "accent": "#FFC857",
-    "onAccent": "#1B1030",
-    "background": "#0A0810",
-    "surface": "#1A1425"
+    "onAccent": "#1A0D3F",
+    "background": "#1A0D3F",
+    "surface": "#2C1B63"
   },
-  "icon": "icon.png"
+  "icon": "icon.png",
+  "slot": {
+    "surfaces": [
+      "tv",
+      "music"
+    ],
+    "elements": [
+      {
+        "id": "more",
+        "kind": "button",
+        "mode": "overlay"
+      },
+      {
+        "id": "less",
+        "kind": "button",
+        "mode": "overlay"
+      }
+    ]
+  },
+  "recommends": [
+    "xuper-plugin/kino-plugin-claudia"
+  ]
 }

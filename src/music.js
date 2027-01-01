@@ -2,7 +2,6 @@
 import { findAll, itemsOf, mainList, only, radioOf, txt, yt } from "./youtube.js";
 
 export const MAX_ROWS = 50; // Kino takes 600 nodes a screen and each row uses 9
-export const RAILS = 4; // genre rows on the Home, 8 songs each
 const HOME_MS = 6 * 3600 * 1000;
 
 export const listOf = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
@@ -13,7 +12,7 @@ const VALID_ID = /^[A-Za-z0-9_-]{11}$/;
 
 function songOf(x) {
   if (!x || !VALID_ID.test(str(x.id))) return null;
-  return { id: x.id, t: str(x.t).slice(0, 200) || x.id, a: str(x.a).slice(0, 200), i: thumb(x.i, 300) || "https://i.ytimg.com/vi/" + x.id + "/hqdefault.jpg", ...(x.d > 0 ? { d: x.d } : {}) };
+  return { id: x.id, t: str(x.t).slice(0, 200) || x.id, a: str(x.a).slice(0, 200), i: thumb(x.i, 300) || "https://i.ytimg.com/vi/" + x.id + "/hqdefault.jpg", ...(x.d > 0 ? { d: x.d } : {}), ...(x.m && x.m !== x.a ? { m: str(x.m).slice(0, 80) } : {}), ...(x.p ? { p: x.p } : {}) };
 }
 export const songsOf = (v) => [...new Map(listOf(v).map(songOf).filter(Boolean).map((x) => [x.id, x])).values()];
 const cardsOf = (v, max) => v.slice(0, max).map(({ id, t, a, i }) => ({ id, t, ...(a ? { a } : {}), i: thumb(i, 300) }));
@@ -33,7 +32,7 @@ const rank = (t) => { const n = FIRST.findIndex((re) => re.test(t)); return n < 
 async function genresOf() {
   const grids = findAll(await yt("browse", { browseId: "FEmusic_moods_and_genres" }), "gridRenderer");
   // The page lists the moods and then the genres; here the genres go first. A genre's id is the `params` its page is asked with.
-  const all = grids.reverse().flatMap((g) => findAll(g, "musicNavigationButtonRenderer").map((b) => ({ id: str(b.clickCommand?.browseEndpoint?.params), t: txt(b.buttonText) })).sort((a, b) => rank(a.t) - rank(b.t)));
+  const all = grids.map((g, n) => [g, n === 0 && grids.length > 1]).reverse().flatMap(([g, mood]) => findAll(g, "musicNavigationButtonRenderer").map((b) => ({ id: str(b.clickCommand?.browseEndpoint?.params), t: txt(b.buttonText), ...(mood ? { mood } : {}) })).sort((a, b) => rank(a.t) - rank(b.t)));
   return all.filter((g) => g.t && /^[A-Za-z0-9%_=-]{1,200}$/.test(g.id));
 }
 
@@ -41,10 +40,13 @@ async function charts() {
   const data = await yt("browse", { browseId: "FEmusic_charts" });
   const lists = only(data, "playlist"), list = lists.find((x) => !/\d/.test(x.t)) || lists[0];
   const songs = list ? songsIn(mainList(await yt("browse", { browseId: list.id }))).slice(0, MAX_ROWS) : [];
-  return { songs, artists: cardsOf(only(data, "artist"), 10), hero: { t: "Top " + songs.length, s: list ? list.t : "", i: songs[0] ? songs[0].i : "" } };
+  return { songs, artists: cardsOf(only(data, "artist"), 10), lists: cardsOf(lists, 6), hero: { t: "Top " + songs.length, s: list ? list.t : "", i: songs[0] ? songs[0].i : "" } };
 }
 
 const kept = () => { try { const k = JSON.parse(kino.storage.get("home") || "null"); return k && k.home && k.lang === kino.lang ? k : null; } catch (e) { return null; } };
+
+/** What is kept of the Home, whatever its age: { songs, artists, genres, lists, hero, news?, genre? }, or null. */
+export const homeNow = () => { const k = kept(); return k ? { ...k.home, ...k.more } : null; };
 
 /** The Home, from what is kept while it is fresh. A failure leaves the old one: a Home of yesterday beats an error. */
 export async function homeData(force) {
@@ -54,7 +56,7 @@ export async function homeData(force) {
     const [top, genres] = await Promise.all([charts(), genresOf()]);
     if (!top.songs.length && !genres.length) throw kino.error("unavailable", "empty home");
     const home = { ...top, genres };
-    kino.storage.set("home", JSON.stringify({ at: Date.now(), lang: kino.lang, home, rails: {} }));
+    kino.storage.set("home", JSON.stringify({ at: Date.now(), lang: kino.lang, home, more: {} }));
     return home;
   } catch (e) {
     if (!old) throw e;
@@ -69,13 +71,27 @@ export async function genre(id) {
   return { songs: songsIn(data).slice(0, MAX_ROWS), playlists: cardsOf(only(data, "playlist"), 20) };
 }
 
-/** The first songs of a genre for its row on the Home, kept with it. */
-export async function railOf(id) {
-  const k = kept();
-  if (k && k.rails && k.rails[id]) return k.rails[id];
-  const songs = (await genre(id)).songs.slice(0, 8);
-  if (k) kino.storage.set("home", JSON.stringify({ ...k, rails: { ...k.rails, [id]: songs } }));
-  return songs;
+// New albums: YouTube's page comes flooded by a few unknown names, so one an artist, those [known] first.
+async function newAlbums(known) {
+  const all = only(await yt("browse", { browseId: "FEmusic_new_releases_albums" }), "album"), by = new Map();
+  for (const x of all) { const who = x.a.split(" · ")[0]; if (who && !by.has(who)) by.set(who, x); }
+  const own = new Set(known.map((x) => x.toLowerCase())), rank2 = ([who]) => (own.has(who.toLowerCase()) ? 0 : 1);
+  return cardsOf([...by.entries()].sort((a, b) => rank2(a) - rank2(b)).map((x) => x[1]), 10);
+}
+
+/** The next part of the Home still to be brought, one a call, kept with it: false when nothing is left. [known]: artists of the person. */
+export const partLeft = () => { const k = kept(); return k ? ["news", "genre"].find((x) => !(k.more || {})[x]) || "" : ""; };
+export async function bringPart(known) {
+  const part = partLeft(), k = kept();
+  if (!part) return false;
+  let found = part === "news" ? [] : { songs: [], playlists: [] };
+  try {
+    const first = k.home.genres.find((g) => !g.mood);
+    if (part === "news") found = await newAlbums([...known, ...k.home.artists.map((x) => x.t)]);
+    else if (first) { const g = await genre(first.id); found = { id: first.id, t: first.t, songs: g.songs.slice(0, 10), playlists: g.playlists.slice(0, 10) }; }
+  } catch (e) { kino.log("home part:", part, e.code || "error"); } // kept empty: asked again with the next Home
+  kino.storage.set("home", JSON.stringify({ ...k, more: { ...k.more, [part]: found } }));
+  return true;
 }
 
 // ---- Search, pages and what comes next ----

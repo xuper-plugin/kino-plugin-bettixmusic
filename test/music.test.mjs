@@ -20,12 +20,13 @@ function youtube(ctl, asked) {
   return async (u, init) => {
     if (ctl.offline) throw Object.assign(new Error("no internet"), { code: "network" });
     const url = new URL(String(u));
+    if (url.host === "lrclib.net") { asked.push("lrclib"); return new Response(JSON.stringify(ctl.noTimes ? [] : fixture("lrclib")), { status: 200 }); }
     if (url.host.endsWith("googlevideo.com")) { asked.push("byte " + url.searchParams.get("itag")); const [, from, to] = /(\d+)-(\d+)/.exec(new Headers(init.headers).get("range")); return new Response(BYTES.subarray(Number(from), Number(to) + 1), { status: (ctl.cut || []).includes(Number(url.searchParams.get("itag"))) ? 403 : 206 }); }
     const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body.json, end = url.pathname.replace("/youtubei/v1/", "");
     const json = (v) => new Response(JSON.stringify(v), { status: ctl.down ? 500 : 200 });
     if (end === "player") { asked.push("player " + body.context.client.clientName); return json(ctl.player ? ctl.player(body.context.client.clientName) : PLAYER); }
     if (end === "visitor_id") { asked.push(end); return json({ responseContext: { visitorData: "visitante" } }); }
-    const page = { FEmusic_charts: "charts", FEmusic_moods_and_genres: "moods", FEmusic_moods_and_genres_category: "genre" }[body.browseId]
+    const page = { FEmusic_charts: "charts", FEmusic_moods_and_genres: "moods", FEmusic_moods_and_genres_category: "genre", FEmusic_new_releases_albums: "nuevos" }[body.browseId]
       || (/^UC/.test(body.browseId) ? "artist" : /^MPRE/.test(body.browseId) ? "album" : /^MPLY/.test(body.browseId) ? "lyrics" : /^VLPL4/.test(body.browseId) ? "top" : "playlist");
     const name = { search: KIND[body.params], "music/get_search_suggestions": "suggestions", next: "next", browse: page }[end];
     asked.push(name);
@@ -48,6 +49,7 @@ async function app(ctl = {}) {
     lang: "es-CO", pluginVersion: "0.4.0", log() {}, crypto: { hash: (a, s) => String(s), convert: (v, from, to) => Buffer.from(v, from).toString(to) }, error: (code, msg, o) => Object.assign(new Error(msg), { code, ...o }),
     storage: { get: (k) => store[k] ?? null, set: (k, v) => { store[k] = v; }, remove: (k) => { delete store[k]; } },
     browser: ctl.browser,
+    ai: ctl.ai && { ask: async (q) => { asked.push("ai"); return ctl.ai(q); } },
     fetch: async (u, o) => { const r = await net(u, o), b = Buffer.from(await r.arrayBuffer()); return { status: r.status, ok: r.ok, json: () => JSON.parse(b.toString()), base64: () => b.toString("base64") }; },
   };
   const p = await import("../plugin.js");
@@ -59,7 +61,7 @@ async function app(ctl = {}) {
     return r;
   };
   const view = async () => {
-    const tree = await p.screen({ state }), keys = [];
+    const tree = await p.screen({ state, device: ctl.tv ? "tv" : "phone", size: ctl.tv ? { width: 960, height: 540 } : { width: 393, height: 850 }, insets: { top: 32, bottom: 0 }, caps: ["immersive", "drawing", "fonts"], installed: {} }), keys = [];
     let nodes = 0;
     (function walk(n) { if (Array.isArray(n)) return n.forEach(walk); if (!n || typeof n !== "object") return; if (n.type) { nodes++; if (n.key) keys.push(n.key); } Object.values(n).forEach(walk); })(tree);
     assert.ok(nodes < 600, "nodes: " + nodes);
@@ -67,6 +69,15 @@ async function app(ctl = {}) {
     return JSON.stringify(tree);
   };
   return { p, store, asked, ctl, press, view, state: () => state };
+}
+const homeOf = (a) => JSON.parse(a.store.home).home;
+/** The person hears these songs, one after the other, each for [seconds]. */
+async function hears(a, songs, seconds = 120) {
+  for (const x of songs) {
+    a.store.memory && (a.store.memory = JSON.stringify(((m) => { m.log = m.log.map((l) => [l[0], l[1] - seconds, l[2]]); return m; })(JSON.parse(a.store.memory))));
+    await a.p.playerEvent({ type: "trackChanged", track: { ref: "song:" + x.id, title: x.t, artist: x.a } });
+    for (let n = -1; n !== a.asked.length;) { n = a.asked.length; await new Promise((r) => setTimeout(r, 15)); }
+  }
 }
 const has = (v, ...texts) => { for (const t of texts) assert.ok(v.includes(t), t); };
 
@@ -93,6 +104,7 @@ test("the Home is asked for once and then kept; an old one beats an error", asyn
   a.ctl.down = true;
   a.store.home = JSON.stringify({ ...JSON.parse(a.store.home), at: 0 });
   await a.press("open");
+  await a.press("skip");
   has(await a.view(), "Modita Antigua");
 });
 
@@ -133,8 +145,12 @@ test("a song that is not available says so and does not rest the others", async 
   await assert.rejects(() => a.p.resolve("vod:1"), /no es una canción/);
 });
 
-test("lyrics: by id, and by title for a song of ours", async () => {
+test("lyrics: with the time of each line; else YouTube's text; by id or by the title of a song of ours", async () => {
   const a = await app();
+  const w = await a.p.lyrics({ title: "BbY WOW", artist: "KAROL G", durationMs: 226000, ids: { youtube: SONG } });
+  assert.equal(w.label, "LRCLIB");
+  assert.ok(w.synced.length >= 2 && w.synced[0].ms < w.synced[1].ms);
+  a.ctl.noTimes = true;
   assert.match((await a.p.lyrics({ title: "x", artist: "", ids: { youtube: SONG } })).plain, /^¿Y mi baby\?/);
   assert.equal(await a.p.lyrics({ title: "Modita Antigua", artist: "Ryan Castro y SOG" }), null);
   await a.press("open");
@@ -142,20 +158,91 @@ test("lyrics: by id, and by title for a song of ours", async () => {
   assert.ok(await a.p.lyrics({ title: "MODITA ANTIGUA", artist: "ryan castro y sog" }));
 });
 
-test("the Home is drawn whole, with the genre rows arriving by themselves", async () => {
+test("the first time it asks for three artists, and the stations start from them", async () => {
   const a = await app();
-  await a.view();
+  has(await a.view(), "Skeleton");
+  await a.press("open");
+  const people = homeOf(a).artists;
+  has(await a.view(), "¿Con qué arrancamos?", "Faltan 3", people[0].t);
+  for (const x of people.slice(0, 3)) await a.press("pick", x.id);
+  has(await a.view(), "Armar mis emisoras");
+  await a.press("picked");
+  const v = await a.view();
+  has(v, "Casi seguro te gusta", "por los artistas que elegiste", '"immersive":true');
+  assert.match((await a.press("station", "new")).go.play.ref, /^song:/);
+});
+
+test("what is heard teaches: similar songs are looked for in the background and the next Home says why", async () => {
+  const a = await app();
+  await a.press("open");
+  const songs = homeOf(a).songs;
+  await hears(a, [songs[0], songs[1], songs[0], songs[1], songs[0], songs[1]]);
+  assert.equal(a.asked.filter((x) => x === "next").length, 2); // one a song, and a song once
+  const before = a.asked.length, v = await a.view();
+  assert.equal(a.asked.length, before); // the Home is drawn with no request
+  has(v, "Porque oíste a Ryan Castro", "AMARGURA", "Mezcla de Ryan Castro", "Pones a".slice(1).toLowerCase());
+  assert.match(v, /En las (mañanas|tardes|noches) pones a/);
+  await hears(a, [songs[2], songs[3], songs[4]], 3); // jumping: nothing is looked for
+  assert.equal(a.asked.filter((x) => x === "next").length, 2);
+  await a.press("page", "memory");
+  has(await a.view(), "A qué horas oyes música", "Olvidar: ");
+});
+
+test("«Menos así» and a rule leave songs out; «Más así» looks for more; all can be forgotten", async () => {
+  const a = await app({ ai: async () => ({ ok: true, text: '{"words":["amargura"],"artists":[]}' }) });
+  await a.press("open");
+  const songs = homeOf(a).songs;
+  await hears(a, [songs[0], songs[1], songs[0]]);
+  has(await a.view(), "AMARGURA");
+  await a.press("teach", undefined, "No me pongas AMARGURA");
+  assert.equal((await a.view()).includes("AMARGURA"), false);
+  assert.equal((await a.p.playerSlot()).items.length, 2);
+  await a.p.playerSlotAction({ id: "less" });
+  await a.press("page", "memory");
+  has(await a.view(), "Menos de Modita Antigua", "No me pongas AMARGURA");
+  const n = a.asked.length;
+  await a.p.playerSlotAction({ id: "more" });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(a.asked.length, n + 1);
+  await a.press("forget", "rule:0");
+  await a.press("forgetAll");
+  assert.equal(a.state().page, null);
+  has(await a.view(), "Lo que suena aquí");
+});
+
+test("the AI gives names and only songs that exist are shown; a station can be kept and changed", async () => {
+  let seen;
+  const a = await app({ ai: async (q) => { seen = q; return { ok: true, text: 'Claro:\n```json\n{"kind":"mix","name":"Carretera de noche","why":"Empieza tranquila","songs":[{"t":"BbY WOW","a":"KAROL G","w":"Para abrir"},{"t":"Canción inventada","a":"Nadie","w":"x"}]}\n```' }; } });
+  await a.press("open");
+  await a.press("ask", undefined, "algo para manejar de noche");
+  const v = await a.view(), mix = a.state().ask.mix;
+  has(v, "Carretera de noche", "Para abrir", "algo para manejar de noche");
+  assert.equal(v.includes("inventada"), false);
+  assert.equal(mix.songs[0].id, SONG);
+  assert.ok(mix.songs.length > 4);
+  await a.press("keep");
+  await a.press("back");
+  has(await a.view(), "Carretera de noche");
+  await a.press("ask", "+Más movida");
+  has(seen.prompt, "Más movida");
+  a.ctl.ai = async () => ({ ok: false, error: "rate_limited" });
+  await a.press("ask", undefined, "otra cosa");
+  has(await a.view(), "No me salió nada con eso");
+});
+
+test("the rest of the Home arrives by itself, with one new album an artist", async () => {
+  const a = await app();
+  a.store.favs = JSON.stringify([{ id: SONG, t: "x", a: "y" }]);
   await a.press("open");
   has(await a.view(), '"every"');
-  for (let i = 0; i < 4; i++) { await a.press("tick"); await a.view(); }
-  const g = a.state().home.genres[0];
+  await a.press("tick"); await a.press("tick");
+  const v = await a.view(), news = JSON.parse(a.store.home).more.news;
+  assert.doesNotMatch(v, /"every"/);
+  assert.equal(new Set(news.map((x) => x.a)).size, news.length);
+  has(v, "Recién salido", "Grupo Firme", "¿Cómo vienes hoy?", "Calma", "Explora", "Urbano", "Lo más escuchado aquí", "Diomedes Díaz", "Listas para cada rato");
+  const g = homeOf(a).genres[0];
   await a.press("go", `genre|${g.id}|${g.t}`);
   has(await a.view(), "Playlists");
-  await a.press("back");
-  for (const x of a.state().home.songs) await a.press("play", "home|" + x.id);
-  const v = await a.view();
-  assert.doesNotMatch(v, /"every"/);
-  has(v, "Top diario de vídeos musicales en Colombia", "Artistas populares", "Diomedes Díaz", "Escuchadas recientemente", "Canciones más escuchadas", "Tus categorías recientes", "Urbano", "Vallenato", "3:18");
 });
 
 test("search, suggestions, and an artist, album and playlist", async () => {
@@ -187,9 +274,10 @@ test("search, suggestions, and an artist, album and playlist", async () => {
 test("favourites and history", async () => {
   const a = await app();
   await a.press("open");
-  const [, two, three] = a.state().home.songs;
+  const [, two, three] = homeOf(a).songs;
   await a.press("fav", "home|" + two.id);
-  await a.press("favArtist", "homeArtists|1");
+  await a.press("go", "artist|UC7n3gWRN0vQzgiOKc51aZ4w|KAROL G");
+  await a.press("favArtist");
   await a.press("play", "home|" + three.id);
   await a.press("tab", undefined, "mine");
   has(await a.view(), two.t, "Artistas que sigues", three.t);
@@ -200,7 +288,7 @@ test("favourites and history", async () => {
 test("the queue: the rest of the list, then songs like it, never one already heard", async () => {
   const a = await app();
   await a.press("open");
-  const songs = a.state().home.songs;
+  const songs = homeOf(a).songs;
   assert.equal((await a.press("play", "home|" + songs[1].id)).go.play.ref, "song:" + songs[1].id);
   const rest = await a.p.upNext({ current: { ref: "song:" + songs[1].id } });
   assert.deepEqual(rest.tracks.map((t) => t.ref), songs.slice(2).map((x) => "song:" + x.id));
@@ -209,23 +297,18 @@ test("the queue: the rest of the list, then songs like it, never one already hea
   assert.equal(more.tracks.some((t) => ["song:ma0vrnYgGRs", "song:" + SONG].includes(t.ref)), false);
 });
 
-// A song starts, after the one before was heard for a while; what the plugin leaves going on is waited for.
-async function starts(a, id) {
-  a.store.changedAt = "0";
-  await a.p.playerEvent({ type: "trackChanged", track: { ref: "song:" + id, title: "x" } });
-  for (let n = -1; n !== a.asked.length;) { n = a.asked.length; await new Promise((r) => setTimeout(r, 30)); }
-}
 const parts = (a) => Object.keys(a.store).filter((k) => k.startsWith("a:"));
 
 test("offline: the next songs are saved while one plays, and they sound without internet", async () => {
   const a = await app();
   await a.press("open");
-  const songs = a.state().home.songs;
+  const songs = homeOf(a).songs;
   await a.press("play", "home|" + songs[0].id);
-  await starts(a, songs[0].id);
+  await hears(a, [songs[3], songs[0]]);
   assert.equal(parts(a).length, 6); // two songs, three parts each
+  assert.ok(JSON.parse(a.store["ly:" + songs[1].id]).plain); // and their lyrics
   await a.press("tab", undefined, "mine");
-  has(await a.view(), "Listas para escuchar sin conexión", songs[1].t, songs[2].t);
+  has(await a.view(), "Sin conexión", songs[1].t, songs[2].t);
   assert.match((await a.p.resolve("song:" + songs[1].id)).url, /itag=251/); // with internet, the best sound
   a.ctl.offline = true;
   const s = await a.p.resolve("song:" + songs[1].id), manifest = JSON.parse(readFileSync(join(root, "kino-plugin.json"), "utf8"));
@@ -246,16 +329,15 @@ test("offline: the next songs are saved while one plays, and they sound without 
 test("offline: jumping from song to song saves nothing, and the room has an end", async () => {
   const a = await app();
   await a.press("open");
-  const songs = a.state().home.songs;
+  const songs = homeOf(a).songs;
   await a.press("play", "home|" + songs[0].id);
-  await starts(a, songs[0].id);
+  await hears(a, [songs[3], songs[0]]);
   const before = a.asked.length;
-  await a.p.playerEvent({ type: "trackChanged", track: { ref: "song:" + songs[2].id, title: "x" } });
-  await new Promise((r) => setTimeout(r, 30));
+  await hears(a, [songs[2]], 2);
   assert.equal(a.asked.length, before);
   const many = Array.from({ length: 24 }, (_, i) => ({ ...songs[0], id: "song" + String(i).padStart(7, "0") }));
   a.store.session = JSON.stringify({ songs: many });
-  for (const x of many) await starts(a, x.id);
+  await hears(a, many);
   const kept = JSON.parse(a.store.saved);
   assert.equal(kept.length, 9); // nine of 1.2 MB in 11.5 MB
   assert.equal(parts(a).length, 27);
@@ -268,16 +350,12 @@ test("the Home and my music stay inside Kino's limits with everything full", asy
   await a.press("open");
   const some = (n, x) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ id: "full" + String(i).padStart(7, "0"), t: "Nombre " + i, a: "Artista", i: "https://i.ytimg.com/x.jpg", ...x })));
   Object.assign(a.store, { favs: some(200), favArtists: some(100), recents: some(40), saved: some(9, { size: 10, got: 10 }) });
-  await a.press("tab", undefined, "mine");
-  await a.view();
-  const home = { ...a.state().home, songs: JSON.parse(some(50, { d: 200 })), artists: JSON.parse(some(10)) }, first = home.genres.slice(0, 4).map((g) => g.id);
-  a.store.cats = JSON.stringify(home.genres.slice(0, 6));
-  a.store.home = JSON.stringify({ at: Date.now(), lang: "es-CO", home, rails: Object.fromEntries(first.map((id) => [id, home.songs.slice(0, 8)])) });
-  await a.press("tab", undefined, "home");
-  await a.press("open");
-  for (let i = 0; i < 4; i++) await a.press("tick");
-  assert.equal(Object.keys(a.state().rails).length, 4);
-  await a.view();
+  const all = JSON.parse(some(40, { d: 200 })), now = Math.floor(Date.now() / 1000), song = Object.fromEntries(all.map((x, n) => [x.id, { ...x, a: "Artista " + (n % 8) }]));
+  a.store.memory = JSON.stringify({ log: Array.from({ length: 400 }, (_, n) => [all[n % 40].id, now - n * 3000, 1]), songs: song, made: Array.from({ length: 8 }, (_, n) => ({ id: "m" + n, name: "Emisora " + n, why: "x", look: "sky", songs: all.slice(0, 24) })), rules: [], less: [], more: [], picks: [] });
+  a.store.similar = JSON.stringify({ seen: {}, list: Array.from({ length: 240 }, (_, n) => ({ id: "sim" + String(n).padStart(8, "0"), t: "Parecida " + n, a: "Otro " + n, i: "https://i.ytimg.com/x.jpg", from: "Artista " + (n % 8), of: ["a"], at: now })) });
+  a.store.opened = JSON.stringify(Array.from({ length: 12 }, (_, n) => ({ type: "album", id: "al" + n, t: "Álbum " + n, i: "https://i.ytimg.com/x.jpg" })));
+  await a.press("tick"); await a.press("tick");
+  for (const tv of [false, true]) { a.ctl.tv = tv; for (const tab of ["home", "search", "mine"]) { await a.press("tab", undefined, tab); await a.view(); } await a.press("page", "memory"); await a.view(); }
 });
 
 test("a failure offers to try again, on the Home and in a search", async () => {

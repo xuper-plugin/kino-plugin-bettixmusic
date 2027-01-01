@@ -1,96 +1,105 @@
-// The pieces the screens are drawn with.
-import { favArtists, favs } from "./library.js";
+// The pieces the screens are drawn with: the colours of the stations, the waves that come out of a cover, rows and cards.
+import { MARKS } from "./art.js";
+import { favs } from "./library.js";
 import { MAX_ROWS } from "./music.js";
+import { ev, label, tw } from "./words.js";
 
-export const ART = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-bettixmusic/main/assets/";
+export const INK = "#1A0D3F", DEEP = "#120829", SOFT = "#2C1B63", PAPER = "#F6F1FF", FAINT = "#BBAEE6", GOLD = "#FFC857";
+// A station's colours: its ground, two waves over it and what is written on it.
+export const LOOKS = {
+  sun: ["#FF6B3D", "#FF8257", "#FF9B76", "#240A00"], rose: ["#B5179E", "#C232AC", "#CF52BB", "#FFF4FD"], sky: ["#3D2BFF", "#5444FF", "#6D5FFF", "#FFFFFF"],
+  leaf: ["#12A884", "#2FB596", "#4FC3A8", "#00231B"], paper: ["#DCD2FF", "#CFC2FF", "#C0B0FF", "#1A0D3F"], gold: ["#FFC857", "#FFD27A", "#FFE0A3", "#2A1A00"],
+};
 export const FILL = { top: 0, left: 0, right: 0, bottom: 0 };
 export const safeKey = (v) => String(v).replace(/[^A-Za-z0-9_-]/g, "_");
-export const PAD = { compact: 16, expanded: 48 };
-export const tw = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
-export const label = (es, en) => tw(es, en, "labelText");
-export const ev = (event, arg) => ({ event, ...(arg !== undefined ? { arg: String(arg) } : {}) });
+export const openArg = (type, x) => type + "|" + x.id + "|" + x.t;
+
 export const text = (key, value, style, extra) => ({ type: "Text", key, style, maxLines: 1, text: value, ...extra });
 export const col = (key, children, extra) => ({ type: "Column", key, crossAxisAlignment: "stretch", children, ...extra });
 export const row = (key, children, extra) => ({ type: "Row", key, crossAxisAlignment: "center", children, ...extra });
-export const rail = (key, children) => ({ type: "SingleChildScrollView", key, direction: "horizontal", gap: 12, children });
+export const rail = (key, children, gap = 12) => ({ type: "SingleChildScrollView", key, direction: "horizontal", gap, children });
 export const pic = (key, url, size, extra) => ({ type: "Image", key, ...(url ? { url } : {}), w: size, h: size, aspect: "1:1", fit: "cover", radius: "medium", alt: "", fallback: { type: "Icon", key: key + "f", name: "music", size: 32, color: "muted" }, ...extra });
+/** The display letter. [thin]: the other one, for the quiet moods. */
+export const big = (key, words, size, color, extra) => ({ type: "Text", key, style: size > 30 ? "h1" : "h3", font: "fuerte", size, color, ...words, ...extra });
+
+// The waves out of a cover whose centre is at [cx, cy] of a [w] x [h] box: two radial fills with hard edges, one over the other (a fill takes
+// eight colours). [r]: the cover's radius with its rim; [k]: how wide the waves are.
+export function waves(key, [a, b, c], w, h, cx, cy, r, k = 1) {
+  const side = Math.max(w, h), at = (px) => Math.min(1, Math.round((r + px * k) / side * 1000) / 1000), none = a + "00";
+  const fill = (n, colors, edges) => ({ type: "Column", key: key + n, positioned: FILL, children: [{ type: "Spacer", key: key + n + "s" }], background: { type: "gradient", colors, stops: edges.flatMap((e) => [at(e), at(e)]).slice(0, colors.length), center: [cx / w, cy / h], radius: 1 } });
+  return [fill("1", [c, a, a, b, b, a, a, b], [0, 18, 56, 86]), fill("2", [none, a, a, b, b, a], [126, 162, 210])];
+}
+const disc = (key, url, cx, cy, size) => pic(key, url, 160, { w: undefined, h: undefined, radius: "full", positioned: { left: Math.round(cx - size / 2), top: Math.round(cy - size / 2), width: size, height: size } });
+const round = (key, size, background, icon, color, action, words, pos) => ({ type: "Stack", key, radius: "full", background, onTap: action, ...(pos ? { positioned: { ...pos, width: size, height: size } } : { w: size, h: size }), ...words, children: [
+  row(key + "r", [{ type: "Icon", key: key + "i", name: icon, size: size > 60 ? 32 : 24, color }], { positioned: FILL, mainAxisAlignment: "center" })] });
+export const iconRound = round;
+
+/** A station, as wide as the screen. */
+export function stationHero(s, { w, tv, top, more }) {
+  const look = LOOKS[s.look] || LOOKS.sun, h = tv ? 400 : 480, cx = tv ? w * 0.74 : w - 145, cy = tv ? 205 : 196 + top / 2, size = tv ? 220 : 180;
+  return { type: "Stack", key: "hero", h, background: look[0], onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
+    ...waves("hw", look, w, h, cx, cy, size / 2 + 20, tv ? 1.3 : 1), disc("hc", s.cover, cx, cy, size),
+    big("brand", { text: "BettixMusic" }, tv ? 17 : 19, look[3], { positioned: { left: tv ? 48 : 22, top: top + (tv ? 28 : 20) } }),
+    { type: "IconButton", key: "toMemory", icon: "person", color: look[3], ...label("Lo que sé de ti", "What I know of you"), onPressed: ev("page", "memory"), positioned: { right: tv ? 120 : 64, top: top + 4, width: 48, height: 48 } },
+    col("ht", [big("hn", tw(s.name[0], s.name[1]), tv ? 46 : 38, look[3], { maxLines: 3 }), { type: "Text", key: "hy", style: "p", maxLines: 3, color: look[3], ...tw(s.why[0], s.why[1]) },
+      ...(tv ? [row("hb", [{ type: "ElevatedButton", key: "hplay", icon: "play", autofocus: true, ...label("Escuchar", "Play"), onPressed: ev("station", s.id) }, ...more], { gap: 12, padding: { top: 8 } })] : [])],
+      { gap: 8, positioned: { left: tv ? 48 : 22, ...(tv ? { width: Math.round(w * 0.52) } : { right: 112 }), bottom: 24 } }),
+    ...(tv ? [] : [round("hplay", 72, look[3], "play", look[0], ev("station", s.id), label("Escuchar esta emisora", "Play this station"), { right: 22, bottom: 24 })]),
+  ] };
+}
+/** The dial under it: the station tuned in the middle, the ones beside it a tap away. */
+export function dial(all, at, { w, tv }) {
+  const name = (s, n, on) => s ? { type: "Stack", key: "dl" + n, flex: 1, h: 64, ...(on ? {} : { onTap: ev("tune", s.id) }), children: [{ type: "Text", key: "dt" + n, style: "p", maxLines: 2, textAlign: "center", bold: on, color: on ? "#FFFFFF" : FAINT, ...tw(s.name[0], s.name[1]), positioned: { left: 4, right: 4, top: 14 } }] } : { type: "Spacer", key: "dl" + n, flex: 1 };
+  return { type: "Stack", key: "dial", h: 96, background: DEEP, onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
+    { type: "Image", key: "marks", url: MARKS, fit: "cover", alt: "", positioned: { left: 0, right: 0, bottom: 0, height: 16 } },
+    row("dn", [name(all[at - 1], 0), name(all[at], 1, true), name(all[at + 1], 2)], { positioned: { left: 0, right: 0, top: 0, height: 64 } }),
+    { type: "Column", key: "needle", background: GOLD, radius: "small", children: [{ type: "Spacer", key: "needleS" }], positioned: { left: Math.round(w / 2) - 2, bottom: 0, width: 4, height: 34 } }] };
+}
+
+/** A card with its own colours, a cover with waves and what it is. */
+export function mixCard(x, prefix, action) {
+  const k = prefix + "-" + safeKey(x.id), look = LOOKS[x.look] || LOOKS.leaf;
+  return { type: "Stack", key: k, w: 240, h: 320, radius: "large", background: look[0], onTap: action, children: [...waves(k + "w", look, 240, 320, 170, 70, 76, 0.6), disc(k + "c", x.cover, 170, 70, 124),
+    col(k + "t", [big(k + "n", tw(x.name[0], x.name[1]), 24, look[3], { maxLines: 3 }), { type: "Text", key: k + "y", style: "caption", maxLines: 2, color: look[3], ...tw(x.why[0], x.why[1]) }], { gap: 8, positioned: { left: 16, right: 16, bottom: 16 } })] };
+}
+export function genreTile(g, n) {
+  const k = "gen-" + n, look = LOOKS[["sun", "sky", "leaf", "rose", "paper", "gold"][n % 6]];
+  return { type: "Stack", key: k, h: 96, radius: "large", background: look[0], onTap: ev("go", openArg("genre", g)), children: [waves(k + "w", look, 166, 96, 150, 96, 18, 0.5)[0], big(k + "t", { text: g.t }, 17, look[3], { maxLines: 2, positioned: { left: 14, top: 12, right: 12 } })] };
+}
+export const genreGrid = (genres) => ({ type: "GridView", key: "genres", columns: { compact: 2, medium: 4, expanded: 6 }, gap: 12, children: genres.map(genreTile) });
 
 export function section(key, es, en, children, more) {
   return col(key, [
-    row(key + "H", [{ type: "Text", key: key + "T", style: "h4", bold: true, flex: 1, ...tw(es, en) }, ...(more ? [{ type: "TextButton", key: key + "M", ...label(more[0], more[1]), onPressed: more[2] }] : [])]),
-    ...children], { gap: 8 });
+    row(key + "H", [{ type: "Text", key: key + "T", style: "h4", bold: true, flex: 1, maxLines: 2, ...tw(es, en) }, ...(more ? [{ type: "TextButton", key: key + "M", ...label(more[0], more[1]), onPressed: more[2] }] : [])]),
+    ...children], { gap: 12 });
 }
 
-// Las acciones llevan "lista|id": la lista dice qué suena después.
+// A row's action carries "list|id": the list says what plays next. [x.w]: why it is there.
 export function songRow(x, list, liked, rank) {
-  const k = list + "-" + x.id, on = liked.has(x.id);
+  const k = safeKey(list) + "-" + x.id, on = liked.has(x.id);
   return row(k, [
-    ...(rank ? [text(k + "R", String(rank), "h5", { bold: true, w: 32, textAlign: "center", color: rank < 4 ? "primary" : "muted" })] : []),
+    ...(rank ? [big(k + "R", { text: String(rank) }, 28, GOLD, { w: 40, maxLines: 1 })] : []),
     pic(k + "I", x.i, 48),
-    col(k + "C", [text(k + "N", x.t, "p", { bold: true }), ...(x.a ? [text(k + "A", x.a, "caption", { color: "muted" })] : [])], { flex: 1, gap: 4 }),
+    col(k + "C", [text(k + "N", x.t, "p", { bold: true }), ...(x.w || x.a ? [text(k + "A", x.w || x.a, "caption", { color: FAINT })] : [])], { flex: 1, gap: 4 }),
     { type: "IconButton", key: k + "F", icon: "heart", color: on ? "primary" : "muted", ...(on ? label("Quitar de favoritas", "Remove from favorites") : label("Guardar en favoritas", "Add to favorites")), onPressed: ev("fav", list + "|" + x.id) },
   ], { gap: 12, padding: { x: 4, y: 8 }, radius: "medium", onTap: ev("play", list + "|" + x.id) });
 }
 export function songList(songs, list, ranked) {
   const liked = new Set(favs().map((x) => x.id));
-  return { type: "GridView", key: "g-" + list, columns: { compact: 1, medium: 2, expanded: 2 }, gap: 4, children: songs.slice(0, MAX_ROWS).map((x, i) => songRow(x, list, liked, ranked ? i + 1 : 0)) };
+  return { type: "GridView", key: "g-" + safeKey(list), columns: { compact: 1, medium: 2, expanded: 2 }, gap: 4, children: songs.slice(0, MAX_ROWS).map((x, i) => songRow(x, list, liked, ranked ? i + 1 : 0)) };
 }
 export function card(prefix, x, onTap) {
   const k = safeKey(prefix + "-" + x.id);
-  return col(k, [pic(k + "I", x.i, 120), text(k + "N", x.t, "p", { bold: true }), ...(x.a || x.d ? [text(k + "A", [x.a, x.d ? Math.floor(x.d / 60) + ":" + String(Math.floor(x.d % 60)).padStart(2, "0") : ""].filter(Boolean).join(" · "), "caption", { color: "muted" })] : [])], { w: 120, gap: 4, radius: "medium", onTap });
+  return col(k, [pic(k + "I", x.i, 120), text(k + "N", x.t, "p", { bold: true }), ...(x.a ? [text(k + "A", x.a, "caption", { color: FAINT })] : [])], { w: 120, gap: 4, radius: "medium", onTap });
 }
 export const songCards = (songs, list) => rail("r-" + safeKey(list), songs.slice(0, 10).map((x) => card(list, x, ev("play", list + "|" + x.id))));
-export const openArg = (type, x) => type + "|" + x.id + "|" + (x.q || x.t);
-
-export function artistCards(artists, list, ranked) {
-  const liked = new Set(favArtists().map((x) => x.id));
-  return rail("r-" + list, artists.map((x, n) => {
-    const k = list + "-" + n, on = !!x.id && liked.has(x.id);
-    return { type: "Stack", key: k, w: 120, radius: "large", background: "surface", onTap: ev("go", openArg("artist", x)), children: [
-      col(k + "C", [pic(k + "I", x.i, 80, { radius: "full" }), text(k + "N", x.t, "p", { bold: true, textAlign: "center" }), ...(x.a ? [text(k + "A", x.a, "caption", { color: "muted", textAlign: "center" })] : [])], { gap: 8, padding: { x: 8, top: 16, bottom: 12 }, crossAxisAlignment: "center", w: 120 }),
-      ...(ranked ? [{ type: "Badge", key: k + "R", text: String(n + 1), positioned: { left: 8, top: 72 } }] : []),
-      ...(x.id ? [{ type: "IconButton", key: k + "F", icon: "heart", color: on ? "primary" : "muted", ...(on ? label("Dejar de seguir", "Unfollow") : label("Seguir artista", "Follow artist")), onPressed: ev("favArtist", list + "|" + n), positioned: { right: 0, top: 0 } }] : [])] };
-  }));
-}
-
-export function genreTile(g, n) {
-  const k = "gen-" + n;
-  return { type: "Stack", key: k, h: 80, radius: "medium", onTap: ev("go", openArg("genre", g)), children: [
-    { type: "Image", key: k + "I", url: ART + "cat-" + (n % 8) + ".png", fit: "cover", h: 80, alt: "", positioned: FILL },
-    text(k + "T", g.t, "h5", { bold: true, maxLines: 2, positioned: { left: 12, top: 12, right: 12 } })] };
-}
-export const genreGrid = (genres) => ({ type: "GridView", key: "genres", columns: { compact: 2, medium: 4, expanded: 6 }, gap: 12, children: genres.map(genreTile) });
-
-export const playButtons = (k, list) => row(k, [
-  { type: "ElevatedButton", key: k + "P", icon: "play", ...label("Escuchar", "Play"), onPressed: ev("playAll", list) },
-  { type: "Button", variant: "secondary", key: k + "S", icon: "sync", ...label("Aleatorio", "Shuffle"), onPressed: ev("shuffle", list) }], { gap: 8 });
-
-export function hero(home) {
-  const h = home.hero, n = home.songs.length, m = home.artists.length;
-  const count = (k, icon, es, en) => row(k, [{ type: "Icon", key: k + "I", name: icon, size: 16 }, { type: "Text", key: k + "T", style: "label", bold: true, ...tw(es, en) }], { gap: 4 });
-  const info = col("heroIn", [
-    ...(h.b && h.b.toLowerCase() !== h.t.toLowerCase() ? [text("heroB", h.b, "label", { bold: true })] : []),
-    row("heroTop", [
-      col("heroTx", [text("heroT", h.t, "h1", { bold: true }), ...(h.s ? [text("heroS", h.s, "caption", { maxLines: 3 })] : [])], { flex: 1, gap: 4 }),
-      { type: "Stack", key: "heroArt", w: 160, h: 120, children: [
-        { type: "Image", key: "heroD", url: ART + "disc.png", fit: "contain", alt: "", positioned: { right: 0, top: 8, width: 104, height: 104 } },
-        pic("heroC", h.i, 120, { positioned: { left: 0, top: 0, width: 120, height: 120 } })] }], { gap: 12 }),
-    row("heroN", [count("hs", "music", n + " canciones", n + " songs"), ...(m ? [count("ha", "person", m + " artistas", m + " artists")] : [])], { gap: 16 }),
-    playButtons("heroP", "home"),
-  ], { gap: 12, padding: { compact: 16, expanded: 24 } });
-  return { type: "Stack", key: "hero", radius: "large", children: [{ type: "Image", key: "heroBg", url: ART + "hero.png", fit: "cover", alt: "", positioned: FILL }, info] };
-}
-
-// Destacadas del Top, que van pasando solas.
-export const spotlight = (songs) => ({ type: "PageView", key: "spot", h: 80, autoPlayMs: 6000, viewportFraction: { compact: 1, expanded: 0.5 }, padEnds: false, children: songs.slice(0, 5).map((x, n) => row("sp" + n, [
-  text("sp" + n + "R", "#" + (n + 1), "h4", { bold: true, color: "primary", w: 40, textAlign: "center" }), pic("sp" + n + "I", x.i, 48),
-  col("sp" + n + "C", [text("sp" + n + "N", x.t, "p", { bold: true }), text("sp" + n + "A", x.a || " ", "caption", { color: "muted" })], { flex: 1, gap: 4 }),
-  { type: "Icon", key: "sp" + n + "P", name: "play", size: 24, color: "primary" }], { gap: 12, padding: { x: 12, y: 8 }, radius: "large", background: "surface", onTap: ev("play", "home|" + x.id) })) });
+export const openCards = (key, type, list) => rail("r-" + key, list.map((x) => card(key, x, ev("go", openArg(type, x)))));
+export const people = (key, list) => rail("r-" + key, list.map((x, n) => { const k = key + n; return col(k, [pic(k + "I", x.i, 96, { radius: "full" }), text(k + "N", x.t, "caption", { bold: true, textAlign: "center", maxLines: 2 })], { w: 96, gap: 8, crossAxisAlignment: "center", onTap: ev("go", openArg("artist", x)) }); }));
+/** A small way back in: its picture and its name. */
+export const quick = (x, n) => row("qk" + n, [pic("qk" + n + "I", x.i, 48, { radius: "none" }), text("qk" + n + "T", x.t, "caption", { bold: true, maxLines: 2, flex: 1 })], { gap: 8, h: 48, radius: "medium", background: SOFT, onTap: x.type ? ev("go", openArg(x.type, x)) : ev("play", "recents|" + x.id) });
 
 export const failed = () => ({ type: "MaterialBanner", key: "fail", role: "error", ...tw("No se pudo cargar. Revisa tu conexión.", "Could not load. Check your connection."), action: { ...tw("Reintentar", "Retry", "label"), onTap: ev("retry") } });
 export const empty = (key, icon, title, body) => ({ type: "emptyState", key, icon, ...tw(title[0], title[1], "title"), ...tw(body[0], body[1]) });
 export const skeleton = () => [{ type: "Skeleton", key: "sk0", shape: "block", h: 240 }, ...[1, 2, 3, 4].map((i) => ({ type: "Skeleton", key: "sk" + i, shape: "block", h: 64 }))];
-
-export function searchField(st) {
-  return { type: "TextField", key: "q", kind: "search", ...label("Buscar canción, artista o álbum", "Find a song, artist or album"), maxLength: 80, value: st.q || "", onChanged: "typing", onSubmitted: "search", trailingIcon: "search", ...tw("Buscar", "Search", "trailingLabel"), onTrailingTap: "search" };
-}
+/** The head of a page that is not the Home: a way back and its name. */
+export const pageHead = (es, en, size = 32) => col("ph", [{ type: "Row", key: "phr", children: [{ type: "IconButton", key: "back", icon: "arrow_back", ...label("Volver", "Back"), onPressed: ev("back") }] }, ...(es ? [big("pht", tw(es, en), size, PAPER, { maxLines: 2 })] : [])], { gap: 4 });

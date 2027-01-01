@@ -1,10 +1,10 @@
 // What the person keeps (kino.storage) and the list being listened to.
 import { listOf } from "./music.js";
-import { tw } from "./widgets.js";
+import { tw } from "./words.js";
 
 export const read = (key) => { try { return JSON.parse(kino.storage.get(key) || "[]"); } catch (e) { return []; } };
 export const write = (key, v) => { try { kino.storage.set(key, JSON.stringify(v)); } catch (e) { kino.log("no se guardó", key, (e && e.message) || ""); } };
-export const favs = () => listOf(read("favs")), favArtists = () => listOf(read("favArtists")), recents = () => listOf(read("recents")), recentCats = () => listOf(read("cats"));
+export const favs = () => listOf(read("favs")), favArtists = () => listOf(read("favArtists")), recents = () => listOf(read("recents")), opened = () => listOf(read("opened"));
 export const putFirst = (key, x, max) => write(key, [x, ...listOf(read(key)).filter((y) => y.id !== x.id)].slice(0, max));
 export function toggle(key, x, max) {
   const list = listOf(read(key)), had = list.some((y) => y.id === x.id);

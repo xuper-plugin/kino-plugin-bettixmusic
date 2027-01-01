@@ -52,6 +52,12 @@ export function picture(renderer) {
 const TYPES = { ARTIST: "artist", LIBRARY_ARTIST: "artist", ALBUM: "album", PLAYLIST: "playlist" };
 const typeOf = (nav) => TYPES[pageType(nav).replace("MUSIC_PAGE_TYPE_", "")];
 
+// The artist a song is filed under: the first one its line links to, { m: name, p: page }.
+function firstArtist(runs) {
+  const run = runs.find((r) => /_ARTIST$/.test(pageType(r.navigationEndpoint)));
+  return run ? { m: run.text, p: run.navigationEndpoint.browseEndpoint.browseId } : {};
+}
+
 // The line under a name, without the kind it starts with: "Álbum • KAROL G • 2026" gives "KAROL G · 2026".
 const facts = (runs, skipFirst) => txt({ runs }).split(" • ").slice(skipFirst ? 1 : 0).join(" · ");
 
@@ -66,7 +72,7 @@ function fromRow(r) {
   const play = r.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint;
   const id = r.playlistItemData?.videoId || play?.videoId;
   const fixed = txt(r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text);
-  return id ? { type: "song", id, t, a: txt({ runs }).split(" • ")[0], i, d: clock(fixed) || clock(runs.length ? runs[runs.length - 1].text : "") } : null;
+  return id ? { type: "song", id, t, a: txt({ runs }).split(" • ")[0], ...firstArtist(runs), i, d: clock(fixed) || clock(runs.length ? runs[runs.length - 1].text : "") } : null;
 }
 
 /** A tile of a shelf: an album, a playlist or an artist (its videos are left out: the same songs come as rows). */
@@ -101,7 +107,7 @@ export function radioOf(data) {
       const pair = entry.playlistPanelVideoWrapperRenderer;
       const halves = (pair ? [pair.primaryRenderer, ...(pair.counterpart || []).map((c) => c.counterpartRenderer)] : [entry]).map((x) => x?.playlistPanelVideoRenderer).filter(Boolean);
       const r = halves.find((h) => findAll(h, "musicVideoType")[0] === "MUSIC_VIDEO_TYPE_ATV") || halves[0];
-      if (r && r.videoId && !r.unplayableText) out.set(r.videoId, { id: r.videoId, t: txt(r.title), a: txt(r.longBylineText).split(" • ")[0], i: picture(r.thumbnail), d: clock(txt(r.lengthText)) });
+      if (r && r.videoId && !r.unplayableText) out.set(r.videoId, { id: r.videoId, t: txt(r.title), a: txt(r.longBylineText).split(" • ")[0], ...firstArtist(r.longBylineText?.runs || []), i: picture(r.thumbnail), d: clock(txt(r.lengthText)) });
     }
   }
   return [...out.values()];

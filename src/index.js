@@ -1,8 +1,11 @@
 // BettixMusic: what Kino calls. The music comes from YouTube Music as a guest: no account, no keys.
 import { fromBrowser, streamOf } from "./audio.js";
-import { listening, readSaved, saveAhead, savedSongs, savedStream } from "./offline.js";
+import { explore } from "./discover.js";
+import { artistOf, memory, remember, starts } from "./memory.js";
+import { wordsOf } from "./lyrics.js";
+import { readSaved, savedWords, saveAhead, savedSongs, savedStream } from "./offline.js";
 import { known, putFirst, recents, session, write } from "./library.js";
-import { genre, homeData, itemOf, link, listOf, lyricsOf, related, searchIn, str, trackOf } from "./music.js";
+import { genre, homeData, itemOf, link, listOf, related, searchIn, str, trackOf } from "./music.js";
 
 export { screen } from "./screen.js";
 export { screenEvent } from "./events.js";
@@ -33,8 +36,8 @@ function songId(ref) {
 }
 
 export async function episodes(ref) {
-  const id = songId(ref);
-  return { episodes: [{ season: 1, number: 1, ...trackOf(known(id) || { id, t: "Canción", a: "", i: "" }) }] };
+  const id = songId(ref), x = known(id) || { id, t: "Canción", a: "", i: "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg" };
+  return { series: { title: x.t, poster: x.i, backdrop: x.i, overview: x.a || undefined }, episodes: [{ season: 1, number: 1, ...trackOf(x) }] };
 }
 
 export async function resolve(ref, options) {
@@ -65,10 +68,26 @@ export async function upNext({ current, queue } = {}) {
 }
 
 export async function playerEvent(event) {
-  const t = event && event.type === "trackChanged" && event.track;
-  const id = t && /^song:(.+)$/.exec(String(t.ref));
-  if (id && listening()) saveAhead(id[1]);
-  if (id) putFirst("recents", known(id[1]) || { id: id[1], t: str(t.title), a: str(t.artist), i: link(t.still) }, 40);
+  const t = event && event.type === "trackChanged" && event.track, found = t && /^song:([A-Za-z0-9_-]{11})$/.exec(String(t.ref));
+  if (!found) return null;
+  const song = known(found[1]) || { id: found[1], t: str(t.title), a: str(t.artist), i: link(t.still) };
+  const before = starts(song);
+  putFirst("recents", song, 40);
+  // Nobody waits for this: Kino takes the answer now and lets it go on for some seconds. A jump from song to song starts nothing.
+  if (before) saveAhead(song.id).then(() => explore(before));
+  return null;
+}
+
+// «Más así» and «Menos así», in the player.
+export async function playerSlot() {
+  const es = !/^en/i.test(String(kino.lang || ""));
+  return { items: [{ id: "more", icon: "add", label: es ? "Más así" : "More like it" }, { id: "less", icon: "remove", label: es ? "Menos así" : "Less like it" }] };
+}
+export async function playerSlotAction(event) {
+  const m = memory(), last = m.log[m.log.length - 1], song = last && { ...m.songs[last[0]], id: last[0] };
+  if (!song || !song.t) return null;
+  if (event.id === "more") { remember((x) => { x.less = x.less.filter((y) => y !== song.id && y !== artistOf(song)); }); explore(song, true); }
+  else remember((x) => { x.less = [...new Set([...x.less, song.id])].slice(-80); });
   return null;
 }
 
@@ -78,5 +97,7 @@ export async function lyrics(query) {
   // Una canción abierta desde la pantalla puede llegar sin id: se reconoce por título entre lo que este plugin puso a sonar.
   const mine = [...session().songs, ...recents()].find((x) => (yt ? x.id === yt : plain(x.t) === plain(q.title) && (!q.artist || plain(x.a) === plain(q.artist))));
   const id = yt || (mine && mine.id);
-  return id ? lyricsOf(id) : null;
+  if (!id) return null;
+  const length = Math.round(Number(q.durationMs) / 1000), x = mine || known(id) || { id, t: str(q.title), a: str(q.artist) };
+  return savedWords(id) || wordsOf({ ...x, id, ...(length > 0 ? { d: length } : {}) });
 }
