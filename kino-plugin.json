@@ -7,7 +7,7 @@
   "browser": true,
   "description": "Emisoras a tu gusto, sin cuenta: aprende de lo que oyes, te trae canciones parecidas, arma música con tus palabras y muestra la letra palabra por palabra.",
   "author": "xuper-plugin",
-  "discoverable": false,
+  "discoverable": true,
   "hosts": [
     "music.youtube.com",
     "www.youtube.com",
@@ -99,6 +99,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "285d4c220c1d487b05a2b2e5535ccb38cdd641e47f39ee452863aae66535ab658586a2e3da55327e84471d46eeee2b883ee74b9c040cf46f01589100dc39a10d"
+    "value": "99d022644a730b1b4d407ac9e4a2353e85748f6486cd7e32cf997d3b31381944b55b7196d4f7cf3220f805fd8bc84fcda38cb089837ef4dd68c4d6db8e66c901"
   }
 }

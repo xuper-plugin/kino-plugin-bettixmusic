@@ -7,6 +7,7 @@ import { facts, memory, plays, tally, week } from "./memory.js";
 import { homeNow, partLeft } from "./music.js";
 import { savedSongs } from "./offline.js";
 import { mixes, stations } from "./stations.js";
+import { ON_HOME } from "./art.js";
 import { DEEP, FAINT, FILL, GOLD, INK, LOOKS, PAPER, SOFT, big, col, dial, card, empty, failed, flow, genreGrid, iconRound, mixCard, openArg, mayPlay, openCards, pageHead, people, pic, playableCards, quick, rail, row, safeKey, section, skeleton, songCards, songList, stationHero, text, waves } from "./widgets.js";
 import { ev, label, tw } from "./words.js";
 
@@ -19,9 +20,18 @@ const pill = (key, es, en, action) => row(key, [{ type: "Text", key: key + "t", 
 /** Whether this is a person it knows nothing of yet: the first screen asks for a few artists. */
 export const isNew = (m = memory()) => !m.log.length && !m.picks.length && !m.made.length && !favs().length && !recents().length;
 
+// Music's icon on the phone's Home screen: asked once in a pop-up, and always there in the settings. The press goes straight to Kino, so it
+// never waits for a call of ours; Kino says so when the icon is already there.
+const ADD_ICON = { go: { addShortcut: true } };
+const pinPopup = () => ({ type: "AlertDialog", key: "pin", ...tw("Pon el ícono de Music en tu celular", "Put Music's icon on your phone", "title"), children: [col("pinC", [
+  { type: "Image", key: "pinI", url: ON_HOME, fit: "cover", aspect: "32:15", radius: "large", ...tw("El ícono de Music entre las apps de un celular", "Music's icon among a phone's apps", "alt") },
+  { type: "Text", key: "pinS", style: "p", ...tw("Queda junto a tus otras apps y abres Music con un toque. También puedes hacerlo después, en Ajustes.", "It sits with your other apps and opens Music with one tap. You can also do it later, in Settings.") },
+  { type: "ElevatedButton", key: "pinY", ...label("Poner el ícono", "Put the icon"), onPressed: { ui: [{ close: "pin" }], ...ADD_ICON } },
+  { type: "TextButton", key: "pinN", ...label("Ahora no", "Not now"), onPressed: { ui: [{ close: "pin" }] } }], { gap: 12 })] });
+
 // The first time: who do you like? Those heard most here to begin with, others by genre or by name, and, after each pick, some like it.
 const SHOWN = 12;
-function firstView(st) {
+function firstView(st, tv) {
   const h = homeNow(), on = st.picked || [], is = new Set(on.map((x) => x.id));
   if (st.failed && !h) return [failed()];
   if (!h) return skeleton();
@@ -33,13 +43,13 @@ function firstView(st) {
     { type: "SingleChildScrollView", key: "fkS", direction: "horizontal", children: [{ type: "Chips", key: "fk", value: st.from || "here", onChanged: "firstKind", options: [{ value: "here", label: "De aquí", labelEn: "Local" }, ...kinds.slice(0, 20).map((g) => ({ value: g.id, label: g.t }))] }] },
     ...(on.length ? [rail("fp", on.map((x) => row("fp-" + safeKey(x.id), [pic("fpi-" + safeKey(x.id), x.i, 32, { radius: "full" }), { type: "Text", key: "fpt-" + safeKey(x.id), style: "caption", bold: true, maxLines: 1, color: INK, text: x.t }, { type: "Icon", key: "fpx-" + safeKey(x.id), name: "close", size: 16, color: INK }], { gap: 8, padding: { x: 8, y: 4 }, radius: "full", background: GOLD, onTap: ev("pick", x.id) })), 8)] : []),
     ...(people.length ? [{ type: "GridView", key: "fg", columns: { compact: 3, medium: 5, expanded: 6 }, gap: 12, children: people.map((x, n) => { const k = "f" + n, y = is.has(x.id);
-      return col(k, [{ type: "Column", key: k + "B", padding: 4, radius: "full", ...(y ? { background: GOLD } : {}), children: [pic(k + "I", x.i, 96, { radius: "full" })] }, { type: "Text", key: k + "N", style: "caption", bold: true, maxLines: 2, textAlign: "center", text: x.t, ...(y ? { color: GOLD } : {}) }], { gap: 4, crossAxisAlignment: "center", selected: y, onTap: ev("pick", x.id) }); }) }]
+      return col(k, [{ type: "Column", key: k + "B", padding: 4, radius: "full", ...(y ? { background: GOLD } : {}), children: [pic(k + "I", x.i, 96, { radius: "full" })] }, { type: "Text", key: k + "N", style: "caption", bold: true, maxLines: 2, textAlign: "center", text: x.t, ...(y ? { color: GOLD } : {}) }], { gap: 4, crossAxisAlignment: "center", ...(tv && !n ? { autofocus: true } : {}), onTap: ev("pick", x.id) }); }) }]
       : [{ type: "Text", key: "f0", style: "p", ...tw("No encontré a nadie con ese nombre. Prueba a escribirlo de otra forma.", "I found nobody by that name. Try writing it another way.") }]),
     ...(pool.length > SHOWN ? [{ type: "TextButton", key: "fm", icon: "refresh", ...label("Ver otros", "Show others"), onPressed: ev("firstMore") }] : []),
   ];
 }
 // Always in sight, over the page.
-const firstBar = (st, under) => { const n = (st.picked || []).length; return col("fbB", [row("fb", [{ type: "TextButton", key: "fno", ...label("Ahora no", "Not now"), onPressed: ev("skip") }, { type: "ElevatedButton", key: "fgo", flex: 1, enabled: n > 0, ...(n ? label("Armar mis emisoras", "Make my stations") : label("Elige al menos uno", "Pick at least one")), onPressed: ev("picked", undefined, { timeoutMs: 28000 }) }], { gap: 12, padding: { x: 16, y: 12 } }), ...(under ? [{ type: "Spacer", key: "fbS", h: [16, 24, 32, 40, 48, 64, 80, 96, 120, 160].find((v) => v >= under) || 160 }] : [])], { background: DEEP, positioned: { left: 0, right: 0, bottom: 0 } }); };
+const firstBar = (st, under, pad) => { const n = (st.picked || []).length; return col("fbB", [row("fb", [{ type: "TextButton", key: "fno", ...label("Ahora no", "Not now"), onPressed: ev("skip") }, { type: "ElevatedButton", key: "fgo", flex: 1, enabled: n > 0, ...(n ? label("Armar mis emisoras", "Make my stations") : label("Elige al menos uno", "Pick at least one")), onPressed: ev("picked", undefined, { timeoutMs: 28000 }) }], { gap: 12, padding: { x: pad, y: 12 } }), ...(under ? [{ type: "Spacer", key: "fbS", h: [16, 24, 32, 40, 48, 64, 80, 96, 120, 160].find((v) => v >= under) || 160 }] : [])], { background: DEEP, positioned: { left: 0, right: 0, bottom: 0 } }); };
 
 function weekCard(w) {
   const sizes = [16, 24, 32, 40, 48, 64, 80, 96], most = Math.max(...w.days.map((d) => d.n)), names = [["D", "S"], ["L", "M"], ["M", "T"], ["M", "W"], ["J", "T"], ["V", "F"], ["S", "S"]];
@@ -83,7 +93,7 @@ function homeView(st, c) {
       ...(w ? [weekCard(w)] : []),
       ...(y || !h.artists.length ? [] : [section("art", "Los que más suenan aquí", "Who plays most here", [people("ar", h.artists.slice(0, 12))])]),
       ...(lists.length ? [section("lst", y ? "Listas para ti" : "Listas para cada rato", y ? "Playlists for you" : "Lists for every moment", [openCards("ls", "playlist", lists)])] : []),
-      ...(kinds.length ? [section("gen", "Explora", "Explore", [genreGrid(kinds.slice(0, 6))], ["Ver todos", "See all", ev("tab", "search")])] : []),
+      ...(kinds.length ? [section("gen", "Explora", "Explore", [genreGrid(kinds.slice(0, c.tv ? 8 : 6))], ["Ver todos", "See all", ev("tab", "search")])] : []),
     ],
   };
 }
@@ -129,7 +139,7 @@ function searchView(st, c) {
 
 function mineView(st, c) {
   const liked = favs(), artists = favArtists().slice(0, 12), heard = recents(), saved = savedSongs(), m = memory(), mineLists = lists(), w = c.w - c.pad * 2;
-  const knows = row("kn", [{ type: "Icon", key: "knI", name: "person", size: 24, color: GOLD }, col("knC", [{ type: "Text", key: "knT", style: "p", bold: true, ...tw("Lo que sé de ti", "What I know of you") }, { type: "Text", key: "knS", style: "caption", color: FAINT, ...tw("Revísalo, corrígelo o bórralo", "See it, correct it or erase it") }], { flex: 1, gap: 4 })], { gap: 12, padding: 16, radius: "large", background: SOFT, onTap: ev("page", "memory") });
+  const knows = row("kn", [{ type: "Icon", key: "knI", name: "settings", size: 24, color: GOLD }, col("knC", [{ type: "Text", key: "knT", style: "p", bold: true, ...tw("Ajustes", "Settings") }, { type: "Text", key: "knS", style: "caption", color: FAINT, ...(c.tv ? tw("Lo que sé de ti: revísalo o bórralo", "What I know of you: see it or erase it") : tw("Lo que sé de ti y el ícono para tu celular", "What I know of you, and the icon for your phone")) }], { flex: 1, gap: 4 })], { gap: 12, padding: 16, radius: "large", background: SOFT, onTap: ev("page", "memory") });
   if (!liked.length && !artists.length && !heard.length && !saved.length && !m.made.length && !mineLists.length) return [big("mt", tw("Mi música", "My music"), 34, PAPER), newListField("ml"), empty("mineNone", "heart", ["Aquí va tu música", "Your music goes here"], ["Toca el corazón de una canción para guardarla.", "Tap the heart on a song to save it."]), knows];
   const look = LOOKS.gold;
   return [
@@ -168,8 +178,9 @@ const newListField = (key) => ({ type: "TextField", key, ...label("Nombre de la 
 function memoryView(st, c) {
   const m = memory(), all = facts(m), heard = plays(m), hours = Array.from({ length: 24 }, (_, h) => heard.filter((x) => new Date(x.at * 1000).getHours() === h).length), most = Math.max(...hours), sizes = [16, 24, 32, 40, 48, 64, 80, 96];
   const partColor = (h) => (h >= 5 && h < 12 ? LOOKS.sun[0] : h >= 12 && h < 19 ? "#7C70FF" : "#E04BC9");
-  return [pageHead("Lo que sé de ti", "What I know of you"),
-    { type: "Text", key: "ms", style: "p", color: FAINT, ...tw("Está guardado en este aparato. La IA solo ve los artistas que más oyes y lo que no quieres, y solo cuando le pides algo.", "It is kept on this device. The AI only sees the artists you hear most and what you do not want, and only when you ask it for something.") },
+  return [pageHead("Ajustes", "Settings"),
+    ...(c.tv ? [] : [row("pinRow", [{ type: "Icon", key: "prI", name: "add", size: 24, color: GOLD }, col("prC", [{ type: "Text", key: "prT", style: "p", bold: true, ...tw("Poner el ícono de Music en el celular", "Put Music's icon on the phone") }, { type: "Text", key: "prS", style: "caption", color: FAINT, ...tw("¿No pasó nada? Algunos celulares piden darle a Kino el permiso de accesos directos.", "Nothing happened? Some phones need you to give Kino the shortcuts permission.") }], { flex: 1, gap: 4 })], { gap: 12, padding: 16, radius: "large", background: SOFT, onTap: ADD_ICON })]),
+    section("ms0", "Lo que sé de ti", "What I know of you", [{ type: "Text", key: "ms", style: "p", color: FAINT, ...tw("Está guardado en este aparato. La IA solo ve los artistas que más oyes y lo que no quieres, y solo cuando le pides algo.", "It is kept on this device. The AI only sees the artists you hear most and what you do not want, and only when you ask it for something.") }]),
     ...(heard.length >= 5 ? [section("mh", "A qué horas oyes música", "When you hear music", [{ type: "Row", key: "mhR", crossAxisAlignment: "end", gap: 4, children: hours.map((n, h) => ({ type: "Column", key: "h" + h, flex: 1, h: n ? sizes[Math.round((n / most) * 7)] : 16, radius: "small", background: n ? partColor(h) : SOFT, children: [{ type: "Spacer", key: "hx" + h }] })) }, { type: "Row", key: "mhL", mainAxisAlignment: "spaceBetween", children: ["0:00", "6:00", "12:00", "18:00", "23:00"].map((t, n) => text("hl" + n, t, "caption", { color: FAINT })) }])] : []),
     section("mf", "Lo que aprendí", "What I learned", all.length ? all.map((f, n) => row("mf" + n, [col("mfc" + n, [{ type: "Text", key: "mft" + n, style: "p", bold: true, maxLines: 2, ...tw(f.es, f.en) }, { type: "Text", key: "mfw" + n, style: "caption", color: FAINT, ...tw(f.why[0], f.why[1]) }], { flex: 1, gap: 4 }), { type: "IconButton", key: "mfx" + n, icon: "close", ...label("Olvidar: " + f.es, "Forget: " + f.en), onPressed: ev("forget", f.key) }], { gap: 8, padding: { y: 8 } }))
       : [{ type: "Text", key: "mfn", style: "p", color: FAINT, ...tw("Todavía nada. Escucha unas canciones y vuelve.", "Nothing yet. Hear a few songs and come back.") }]),
@@ -208,12 +219,14 @@ export async function screen(ctx) {
   const c = { tv, w: size.width || (tv ? 960 : 390), top: insets.top || 0, pad: tv ? 48 : 16, claudia: !!(ctx && ctx.installed && ctx.installed[AI]) };
   if (st.detail && st.detail.type === "mine") { const l = listById(st.detail.id); st.detail = l ? { ...st.detail, t: l.t, songs: l.songs.slice(0, 50) } : null; } // it may have changed since it was opened
   const tab = st.tab || "home", d = st.page === "song" ? null : st.detail, first = !d && !st.page && tab === "home" && isNew() && !st.skipped, home = !d && !st.page && !first && tab === "home" ? homeView(st, c) : null;
-  const body = first ? firstView(st) : home ? home.body : d ? detailView(st, c) : st.page === "ask" ? askView(st, c) : st.page === "memory" ? memoryView(st, c) : st.page === "song" ? songView(st) : tab === "search" ? searchView(st, c) : mineView(st, c);
+  const body = first ? firstView(st, tv) : home ? home.body : d ? detailView(st, c) : st.page === "ask" ? askView(st, c) : st.page === "memory" ? memoryView(st, c) : st.page === "song" ? songView(st) : tab === "search" ? searchView(st, c) : mineView(st, c);
   const inner = d || st.page || tab !== "home", waiting = (home && !st.failed && (partLeft() || unread())) || (first && (st.picked || []).some((x) => !x.seen));
-  return { type: "Scaffold", immersive: true, ...(waiting ? { every: { ms: 1500, event: "tick" } } : {}), ...(inner ? { onBack: "back" } : {}),
+  return { type: "Scaffold", immersive: true, lifecycle: { show: "shown" }, // back from the player: what was heard changes the page
+    ...(waiting ? { every: { ms: 1500, event: "tick" } } : {}), ...(inner ? { onBack: "back" } : {}),
     ...(first || !tv ? {} : { bottomNavigationBar: { type: "NavigationBar", key: "tabs", value: tab, onChanged: "tab", items: TABS.map(([key, icon, es, en]) => ({ key, icon, label: es, labelEn: en })) } }),
     body: { type: "Stack", key: "all", flex: 1, background: INK, children: [{ positioned: FILL, type: "SingleChildScrollView", key: "body-" + (first ? "first" : d ? d.type + "-" + (d.id || d.t).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) : st.page || tab), flex: 1, gap: 0, crossAxisAlignment: "stretch", background: INK, children: [
       ...playableCards(),
+      ...(!tv && (st.pin || !kino.storage.get("pinAsked")) ? [pinPopup()] : []), // Kino opens only what is already drawn: it is there until it was shown
       ...(home ? home.head : []),
-      col("in", body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home && home.head.length ? 24 : 0, bottom: 48 }, ...(home && home.head.length ? {} : { margin: { top: c.top > 24 ? 48 : 24 } }) }), ...(tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }])] }, ...(first ? [firstBar(st, insets.bottom || 0)] : tv ? [] : [menu(tab, insets.bottom || 0)])] } };
+      col("in", body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home && home.head.length ? 24 : 0, bottom: 48 }, ...(home && home.head.length ? {} : { margin: { top: c.top > 24 ? 48 : 24 } }) }), ...(tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }])] }, ...(first ? [firstBar(st, insets.bottom || 0, c.pad)] : tv ? [] : [menu(tab, insets.bottom || 0)])] } };
 }

@@ -294,6 +294,25 @@ test("playlists: made, filled from a song's options, copied from an album, and e
   assert.ok(JSON.parse(a.store.lists)[0].songs.length > 3);
 });
 
+test("the icon on the Home screen: offered once on a phone, always in the settings, and never on a TV", async () => {
+  const a = await app();
+  assert.equal((await a.press("open")).ui, undefined); // nobody it knows yet: first the artists
+  has(await a.view(), '"key":"pin"'); // drawn before it is opened
+  assert.deepEqual((await a.press("skip")).ui, [{ open: "pin" }]);
+  has(await a.view(), "Pon el ícono de Music en tu celular", "data:image/webp", '"onPressed":{"ui":[{"close":"pin"}],"go":{"addShortcut":true}}', '"onPressed":{"ui":[{"close":"pin"}]}');
+  assert.equal((await a.press("open")).ui, undefined);
+  await a.press("page", "memory");
+  has(await a.view(), "Ajustes", "Poner el ícono de Music en el celular", "Lo que sé de ti");
+  const old = await app(); // who was here before gets it on opening
+  old.store.favs = JSON.stringify([{ id: SONG, t: "BbY WOW", a: "KAROL G", i: "https://i.ytimg.com/x.jpg" }]);
+  assert.deepEqual((await old.press("open")).ui, [{ open: "pin" }]);
+  const tv = await app({ tv: true });
+  globalThis.kino.device = "tv";
+  assert.equal((await tv.press("skip")).ui, undefined);
+  await tv.press("page", "memory");
+  assert.doesNotMatch(await tv.view(), /addShortcut/);
+});
+
 test("where you were: an album and its song called the same are one, the last one, and each says what it is", async () => {
   const a = await app();
   await a.press("open");

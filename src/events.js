@@ -6,7 +6,7 @@ import { addTo, dropList, listById, newList, takeFrom } from "./lists.js";
 import { artistOf, forget, forgetAll, plays, remember, tally } from "./memory.js";
 import { MAX_ROWS, album, artist, bringPart, genre, homeData, homeNow, listOf, playlist, related, searchIn, suggestions } from "./music.js";
 import { clearSaved, savedSongs } from "./offline.js";
-import { KINDS } from "./screen.js";
+import { KINDS, isNew } from "./screen.js";
 import { mixes, stationOf, stations } from "./stations.js";
 import { tw } from "./words.js";
 
@@ -14,8 +14,14 @@ const gone = (e, state) => { kino.log("screen:", (e && (e.code || e.message)) ||
 const again = () => ({ state: { drawn: Date.now() } }); // what changed is in the storage: draw it
 const tops = () => tally(plays()).slice(0, 12).map((x) => x[0]);
 
+// An answer with this state and, once on a phone, the pop-up that offers Music's icon for the Home screen.
+function withOffer(state, may) {
+  if (!may || kino.device === "tv" || kino.storage.get("pinAsked")) return { state };
+  kino.storage.set("pinAsked", "1");
+  return { state: { ...state, pin: 1 }, ui: [{ open: "pin" }] };
+}
 async function loadHome(force) {
-  try { await homeData(force); return { state: { failed: null, drawn: Date.now() } }; } catch (e) { return gone(e, { failed: true }); }
+  try { await homeData(force); return withOffer({ failed: null, drawn: Date.now() }, !force && !isNew()); } catch (e) { return gone(e, { failed: true }); }
 }
 
 async function loadDetail(type, id, name) {
@@ -83,7 +89,7 @@ async function begin(st) {
   for (const list of songs.slice(0, 3)) await explore(list[0]); // a page brings five songs: too few for a station that lasts
   const list = favArtists();
   write("favArtists", [...picks.filter((x) => !list.some((y) => y.id === x.id)), ...list]);
-  return { state: { picked: null, pool: null, drawn: Date.now() }, toast: tw("Listo. Mientras más oyes, mejor atino.", "Done. The more you hear, the better I get.") };
+  return { ...withOffer({ picked: null, pool: null, drawn: Date.now() }, true), toast: tw("Listo. Mientras más oyes, mejor atino.", "Done. The more you hear, the better I get.") };
 }
 
 function listNamed(st, name) {
@@ -98,6 +104,7 @@ export async function screenEvent(e) {
   const val = String(raw == null ? "" : raw).trim(), cut = val.lastIndexOf("|"), list = val.slice(0, cut), id = val.slice(cut + 1);
   switch (e.name) {
     case "open": return loadHome();
+    case "shown": return again();
     case "go": return open(st, val);
     case "tick": if ((st.picked || []).some((x) => !x.seen)) return bringLike(st);
       return (await bringPart(tops())) || (await readNext()) ? again() : null;
@@ -144,7 +151,7 @@ export async function screenEvent(e) {
     case "firstKind": return firstKind(val);
     case "firstMore": return { state: { turn: (st.turn || 0) + 1 } };
     case "picked": return begin(st);
-    case "skip": return { state: { skipped: true } };
+    case "skip": return withOffer({ skipped: true }, true);
     case "ask": return askFor(st, val.slice(0, 200));
     case "keep": { const x = st.ask && st.ask.mix; if (!x) return null; remember((m) => { m.made = [{ id: x.id, name: x.name, why: x.why, look: x.look, words: x.words, songs: x.songs.slice(0, 24).map(({ w, ...y }) => y) }, ...m.made].slice(0, 8); }); return { ...again(), toast: tw("Guardada. La tienes en el dial.", "Kept. It is on the dial.") }; }
     case "unkeep": remember((m) => { m.made = m.made.filter((x) => x.id !== val); }); return again();

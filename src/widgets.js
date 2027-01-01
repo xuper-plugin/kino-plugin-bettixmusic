@@ -50,7 +50,7 @@ export function stationHero(s, { w, tv, top, more }) {
   return { type: "Stack", key: "hero", h, background: look[0], onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
     ...waves("hw", look, w, h, cx, cy, size / 2 + 20, tv ? 1.3 : 1), disc("hc", s.cover, cx, cy, size),
     big("brand", { text: "Music" }, tv ? 17 : 19, look[3], { positioned: { left: tv ? 48 : 22, top: top + (tv ? 28 : 20) } }),
-    round("toMemory", 48, look[0] + "00", "person", look[3], ev("page", "memory"), label("Lo que sé de ti", "What I know of you"), { right: tv ? 120 : 64, top: top + 6 }),
+    round("toMemory", 48, look[0] + "00", "settings", look[3], ev("page", "memory"), label("Ajustes", "Settings"), { right: tv ? 120 : 64, top: top + 6 }),
     col("ht", [big("hn", tw(s.name[0], s.name[1]), tv ? 46 : 38, look[3], { maxLines: 3 }), { type: "Text", key: "hy", style: "p", maxLines: 3, color: look[3], ...tw(s.why[0], s.why[1]) },
       ...(tv ? [row("hb", [{ type: "ElevatedButton", key: "hplay", icon: "play", autofocus: true, ...label("Escuchar", "Play"), onPressed: ev("station", s.id) }, ...more], { gap: 12, padding: { top: 8 } })] : [])],
       { gap: 8, positioned: { left: tv ? 48 : 22, ...(tv ? { width: Math.round(w * 0.52) } : { right: 112 }), bottom: 24 } }),
@@ -77,7 +77,7 @@ export function genreTile(g, n) {
   const k = "gen-" + n, look = LOOKS[["sun", "sky", "leaf", "rose", "paper", "gold"][n % 6]];
   return { type: "Stack", key: k, h: 96, radius: "large", background: look[0], onTap: ev("go", openArg("genre", g)), children: [waves(k + "w", look, 166, 96, 150, 96, 18, 0.5)[0], big(k + "t", { text: g.t }, 17, look[3], { maxLines: 2, positioned: { left: 14, top: 12, right: 12 } })] };
 }
-export const genreGrid = (genres) => ({ type: "GridView", key: "genres", columns: { compact: 2, medium: 4, expanded: 6 }, gap: 12, children: genres.map(genreTile) });
+export const genreGrid = (genres) => ({ type: "GridView", key: "genres", columns: { compact: 2, medium: 4, expanded: 4 }, gap: 12, children: genres.map(genreTile) });
 
 export function section(key, es, en, children, more) {
   return col(key, [

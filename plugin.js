@@ -872,6 +872,7 @@ var stationOf = (id) => stations().find((x) => x.id === id);
 
 // src/art.js
 var MARKS = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZUAAAAQCAMAAADpjxLWAAAABlBMVEUAAAB6ZrgKHKPWAAAAAnRSTlMA/1uRIrUAAAA2SURBVHja7dGhAQAACAJB2H9pqyMQzvYRL23+yYX0DiqSChVJhYqkIu2nIqlQkVSoSCrS/uU8A9UDYamUW4IAAAAASUVORK5CYII=";
+var ON_HOME = "data:image/webp;base64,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";
 
 // src/widgets.js
 var INK = "#1A0D3F";
@@ -923,7 +924,7 @@ function stationHero(s, { w, tv, top, more }) {
     ...waves("hw", look, w, h, cx, cy, size / 2 + 20, tv ? 1.3 : 1),
     disc("hc", s.cover, cx, cy, size),
     big("brand", { text: "Music" }, tv ? 17 : 19, look[3], { positioned: { left: tv ? 48 : 22, top: top + (tv ? 28 : 20) } }),
-    round("toMemory", 48, look[0] + "00", "person", look[3], ev("page", "memory"), label("Lo que sé de ti", "What I know of you"), { right: tv ? 120 : 64, top: top + 6 }),
+    round("toMemory", 48, look[0] + "00", "settings", look[3], ev("page", "memory"), label("Ajustes", "Settings"), { right: tv ? 120 : 64, top: top + 6 }),
     col(
       "ht",
       [
@@ -957,7 +958,7 @@ function genreTile(g, n) {
   const k = "gen-" + n, look = LOOKS[["sun", "sky", "leaf", "rose", "paper", "gold"][n % 6]];
   return { type: "Stack", key: k, h: 96, radius: "large", background: look[0], onTap: ev("go", openArg("genre", g)), children: [waves(k + "w", look, 166, 96, 150, 96, 18, 0.5)[0], big(k + "t", { text: g.t }, 17, look[3], { maxLines: 2, positioned: { left: 14, top: 12, right: 12 } })] };
 }
-var genreGrid = (genres) => ({ type: "GridView", key: "genres", columns: { compact: 2, medium: 4, expanded: 6 }, gap: 12, children: genres.map(genreTile) });
+var genreGrid = (genres) => ({ type: "GridView", key: "genres", columns: { compact: 2, medium: 4, expanded: 4 }, gap: 12, children: genres.map(genreTile) });
 function section(key, es, en, children, more) {
   return col(key, [
     row(key + "H", [{ type: "Text", key: key + "T", style: "h4", bold: true, flex: 1, maxLines: 2, ...tw(es, en) }, ...more ? [{ type: "TextButton", key: key + "M", ...label(more[0], more[1]), onPressed: more[2] }] : []]),
@@ -1019,8 +1020,15 @@ var aiWords = (c) => c.claudia ? ["Pídele música a ClaudIA", "Ask ClaudIA for 
 var ASKS = [["Para manejar de noche", "For driving at night"], ["Algo que no conozca", "Something I do not know"], ["Para cocinar en familia", "For cooking with the family"], ["Viejitas pero buenas", "Oldies but goodies"]];
 var pill = (key, es, en, action) => row(key, [{ type: "Text", key: key + "t", style: "caption", bold: true, maxLines: 1, color: PAPER, ...tw(es, en) }], { padding: { x: 16, y: 12 }, radius: "full", background: SOFT, onTap: action });
 var isNew = (m = memory()) => !m.log.length && !m.picks.length && !m.made.length && !favs().length && !recents().length;
+var ADD_ICON = { go: { addShortcut: true } };
+var pinPopup = () => ({ type: "AlertDialog", key: "pin", ...tw("Pon el ícono de Music en tu celular", "Put Music's icon on your phone", "title"), children: [col("pinC", [
+  { type: "Image", key: "pinI", url: ON_HOME, fit: "cover", aspect: "32:15", radius: "large", ...tw("El ícono de Music entre las apps de un celular", "Music's icon among a phone's apps", "alt") },
+  { type: "Text", key: "pinS", style: "p", ...tw("Queda junto a tus otras apps y abres Music con un toque. También puedes hacerlo después, en Ajustes.", "It sits with your other apps and opens Music with one tap. You can also do it later, in Settings.") },
+  { type: "ElevatedButton", key: "pinY", ...label("Poner el ícono", "Put the icon"), onPressed: { ui: [{ close: "pin" }], ...ADD_ICON } },
+  { type: "TextButton", key: "pinN", ...label("Ahora no", "Not now"), onPressed: { ui: [{ close: "pin" }] } }
+], { gap: 12 })] });
 var SHOWN = 12;
-function firstView(st) {
+function firstView(st, tv) {
   const h = homeNow(), on = st.picked || [], is = new Set(on.map((x) => x.id));
   if (st.failed && !h) return [failed()];
   if (!h) return skeleton();
@@ -1033,14 +1041,14 @@ function firstView(st) {
     ...on.length ? [rail("fp", on.map((x) => row("fp-" + safeKey(x.id), [pic("fpi-" + safeKey(x.id), x.i, 32, { radius: "full" }), { type: "Text", key: "fpt-" + safeKey(x.id), style: "caption", bold: true, maxLines: 1, color: INK, text: x.t }, { type: "Icon", key: "fpx-" + safeKey(x.id), name: "close", size: 16, color: INK }], { gap: 8, padding: { x: 8, y: 4 }, radius: "full", background: GOLD, onTap: ev("pick", x.id) })), 8)] : [],
     ...people2.length ? [{ type: "GridView", key: "fg", columns: { compact: 3, medium: 5, expanded: 6 }, gap: 12, children: people2.map((x, n) => {
       const k = "f" + n, y = is.has(x.id);
-      return col(k, [{ type: "Column", key: k + "B", padding: 4, radius: "full", ...y ? { background: GOLD } : {}, children: [pic(k + "I", x.i, 96, { radius: "full" })] }, { type: "Text", key: k + "N", style: "caption", bold: true, maxLines: 2, textAlign: "center", text: x.t, ...y ? { color: GOLD } : {} }], { gap: 4, crossAxisAlignment: "center", selected: y, onTap: ev("pick", x.id) });
+      return col(k, [{ type: "Column", key: k + "B", padding: 4, radius: "full", ...y ? { background: GOLD } : {}, children: [pic(k + "I", x.i, 96, { radius: "full" })] }, { type: "Text", key: k + "N", style: "caption", bold: true, maxLines: 2, textAlign: "center", text: x.t, ...y ? { color: GOLD } : {} }], { gap: 4, crossAxisAlignment: "center", ...tv && !n ? { autofocus: true } : {}, onTap: ev("pick", x.id) });
     }) }] : [{ type: "Text", key: "f0", style: "p", ...tw("No encontré a nadie con ese nombre. Prueba a escribirlo de otra forma.", "I found nobody by that name. Try writing it another way.") }],
     ...pool.length > SHOWN ? [{ type: "TextButton", key: "fm", icon: "refresh", ...label("Ver otros", "Show others"), onPressed: ev("firstMore") }] : []
   ];
 }
-var firstBar = (st, under) => {
+var firstBar = (st, under, pad) => {
   const n = (st.picked || []).length;
-  return col("fbB", [row("fb", [{ type: "TextButton", key: "fno", ...label("Ahora no", "Not now"), onPressed: ev("skip") }, { type: "ElevatedButton", key: "fgo", flex: 1, enabled: n > 0, ...n ? label("Armar mis emisoras", "Make my stations") : label("Elige al menos uno", "Pick at least one"), onPressed: ev("picked", void 0, { timeoutMs: 28e3 }) }], { gap: 12, padding: { x: 16, y: 12 } }), ...under ? [{ type: "Spacer", key: "fbS", h: [16, 24, 32, 40, 48, 64, 80, 96, 120, 160].find((v) => v >= under) || 160 }] : []], { background: DEEP, positioned: { left: 0, right: 0, bottom: 0 } });
+  return col("fbB", [row("fb", [{ type: "TextButton", key: "fno", ...label("Ahora no", "Not now"), onPressed: ev("skip") }, { type: "ElevatedButton", key: "fgo", flex: 1, enabled: n > 0, ...n ? label("Armar mis emisoras", "Make my stations") : label("Elige al menos uno", "Pick at least one"), onPressed: ev("picked", void 0, { timeoutMs: 28e3 }) }], { gap: 12, padding: { x: pad, y: 12 } }), ...under ? [{ type: "Spacer", key: "fbS", h: [16, 24, 32, 40, 48, 64, 80, 96, 120, 160].find((v) => v >= under) || 160 }] : []], { background: DEEP, positioned: { left: 0, right: 0, bottom: 0 } });
 };
 function weekCard(w) {
   const sizes = [16, 24, 32, 40, 48, 64, 80, 96], most = Math.max(...w.days.map((d) => d.n)), names = [["D", "S"], ["L", "M"], ["M", "T"], ["M", "W"], ["J", "T"], ["V", "F"], ["S", "S"]];
@@ -1088,7 +1096,7 @@ function homeView(st, c) {
       ...w ? [weekCard(w)] : [],
       ...y || !h.artists.length ? [] : [section("art", "Los que más suenan aquí", "Who plays most here", [people("ar", h.artists.slice(0, 12))])],
       ...lists2.length ? [section("lst", y ? "Listas para ti" : "Listas para cada rato", y ? "Playlists for you" : "Lists for every moment", [openCards("ls", "playlist", lists2)])] : [],
-      ...kinds.length ? [section("gen", "Explora", "Explore", [genreGrid(kinds.slice(0, 6))], ["Ver todos", "See all", ev("tab", "search")])] : []
+      ...kinds.length ? [section("gen", "Explora", "Explore", [genreGrid(kinds.slice(0, c.tv ? 8 : 6))], ["Ver todos", "See all", ev("tab", "search")])] : []
     ]
   };
 }
@@ -1139,7 +1147,7 @@ function searchView(st, c) {
 }
 function mineView(st, c) {
   const liked = favs(), artists = favArtists().slice(0, 12), heard = recents(), saved = savedSongs(), m = memory(), mineLists = lists(), w = c.w - c.pad * 2;
-  const knows = row("kn", [{ type: "Icon", key: "knI", name: "person", size: 24, color: GOLD }, col("knC", [{ type: "Text", key: "knT", style: "p", bold: true, ...tw("Lo que sé de ti", "What I know of you") }, { type: "Text", key: "knS", style: "caption", color: FAINT, ...tw("Revísalo, corrígelo o bórralo", "See it, correct it or erase it") }], { flex: 1, gap: 4 })], { gap: 12, padding: 16, radius: "large", background: SOFT, onTap: ev("page", "memory") });
+  const knows = row("kn", [{ type: "Icon", key: "knI", name: "settings", size: 24, color: GOLD }, col("knC", [{ type: "Text", key: "knT", style: "p", bold: true, ...tw("Ajustes", "Settings") }, { type: "Text", key: "knS", style: "caption", color: FAINT, ...c.tv ? tw("Lo que sé de ti: revísalo o bórralo", "What I know of you: see it or erase it") : tw("Lo que sé de ti y el ícono para tu celular", "What I know of you, and the icon for your phone") }], { flex: 1, gap: 4 })], { gap: 12, padding: 16, radius: "large", background: SOFT, onTap: ev("page", "memory") });
   if (!liked.length && !artists.length && !heard.length && !saved.length && !m.made.length && !mineLists.length) return [big("mt", tw("Mi música", "My music"), 34, PAPER), newListField("ml"), empty("mineNone", "heart", ["Aquí va tu música", "Your music goes here"], ["Toca el corazón de una canción para guardarla.", "Tap the heart on a song to save it."]), knows];
   const look = LOOKS.gold;
   return [
@@ -1185,8 +1193,9 @@ function memoryView(st, c) {
   const m = memory(), all = facts2(m), heard = plays(m), hours = Array.from({ length: 24 }, (_, h) => heard.filter((x) => new Date(x.at * 1e3).getHours() === h).length), most = Math.max(...hours), sizes = [16, 24, 32, 40, 48, 64, 80, 96];
   const partColor = (h) => h >= 5 && h < 12 ? LOOKS.sun[0] : h >= 12 && h < 19 ? "#7C70FF" : "#E04BC9";
   return [
-    pageHead("Lo que sé de ti", "What I know of you"),
-    { type: "Text", key: "ms", style: "p", color: FAINT, ...tw("Está guardado en este aparato. La IA solo ve los artistas que más oyes y lo que no quieres, y solo cuando le pides algo.", "It is kept on this device. The AI only sees the artists you hear most and what you do not want, and only when you ask it for something.") },
+    pageHead("Ajustes", "Settings"),
+    ...c.tv ? [] : [row("pinRow", [{ type: "Icon", key: "prI", name: "add", size: 24, color: GOLD }, col("prC", [{ type: "Text", key: "prT", style: "p", bold: true, ...tw("Poner el ícono de Music en el celular", "Put Music's icon on the phone") }, { type: "Text", key: "prS", style: "caption", color: FAINT, ...tw("¿No pasó nada? Algunos celulares piden darle a Kino el permiso de accesos directos.", "Nothing happened? Some phones need you to give Kino the shortcuts permission.") }], { flex: 1, gap: 4 })], { gap: 12, padding: 16, radius: "large", background: SOFT, onTap: ADD_ICON })],
+    section("ms0", "Lo que sé de ti", "What I know of you", [{ type: "Text", key: "ms", style: "p", color: FAINT, ...tw("Está guardado en este aparato. La IA solo ve los artistas que más oyes y lo que no quieres, y solo cuando le pides algo.", "It is kept on this device. The AI only sees the artists you hear most and what you do not want, and only when you ask it for something.") }]),
     ...heard.length >= 5 ? [section("mh", "A qué horas oyes música", "When you hear music", [{ type: "Row", key: "mhR", crossAxisAlignment: "end", gap: 4, children: hours.map((n, h) => ({ type: "Column", key: "h" + h, flex: 1, h: n ? sizes[Math.round(n / most * 7)] : 16, radius: "small", background: n ? partColor(h) : SOFT, children: [{ type: "Spacer", key: "hx" + h }] })) }, { type: "Row", key: "mhL", mainAxisAlignment: "spaceBetween", children: ["0:00", "6:00", "12:00", "18:00", "23:00"].map((t, n) => text("hl" + n, t, "caption", { color: FAINT })) }])] : [],
     section("mf", "Lo que aprendí", "What I learned", all.length ? all.map((f, n) => row("mf" + n, [col("mfc" + n, [{ type: "Text", key: "mft" + n, style: "p", bold: true, maxLines: 2, ...tw(f.es, f.en) }, { type: "Text", key: "mfw" + n, style: "caption", color: FAINT, ...tw(f.why[0], f.why[1]) }], { flex: 1, gap: 4 }), { type: "IconButton", key: "mfx" + n, icon: "close", ...label("Olvidar: " + f.es, "Forget: " + f.en), onPressed: ev("forget", f.key) }], { gap: 8, padding: { y: 8 } })) : [{ type: "Text", key: "mfn", style: "p", color: FAINT, ...tw("Todavía nada. Escucha unas canciones y vuelve.", "Nothing yet. Hear a few songs and come back.") }]),
     section("mt2", "Enséñame algo", "Teach me something", [{ type: "TextField", key: "tq", ...label("No me pongas canciones en vivo", "Do not play live versions"), maxLength: 120, value: "", onSubmitted: ev("teach", void 0, { timeoutMs: 28e3 }), trailingIcon: "add", onTrailingTap: ev("teach", void 0, { timeoutMs: 28e3 }), ...tw("Enseñar", "Teach", "trailingLabel") }]),
@@ -1223,20 +1232,24 @@ async function screen(ctx) {
     st.detail = l ? { ...st.detail, t: l.t, songs: l.songs.slice(0, 50) } : null;
   }
   const tab = st.tab || "home", d = st.page === "song" ? null : st.detail, first = !d && !st.page && tab === "home" && isNew() && !st.skipped, home2 = !d && !st.page && !first && tab === "home" ? homeView(st, c) : null;
-  const body = first ? firstView(st) : home2 ? home2.body : d ? detailView(st, c) : st.page === "ask" ? askView(st, c) : st.page === "memory" ? memoryView(st, c) : st.page === "song" ? songView(st) : tab === "search" ? searchView(st, c) : mineView(st, c);
+  const body = first ? firstView(st, tv) : home2 ? home2.body : d ? detailView(st, c) : st.page === "ask" ? askView(st, c) : st.page === "memory" ? memoryView(st, c) : st.page === "song" ? songView(st) : tab === "search" ? searchView(st, c) : mineView(st, c);
   const inner = d || st.page || tab !== "home", waiting = home2 && !st.failed && (partLeft() || unread()) || first && (st.picked || []).some((x) => !x.seen);
   return {
     type: "Scaffold",
     immersive: true,
+    lifecycle: { show: "shown" },
+    // back from the player: what was heard changes the page
     ...waiting ? { every: { ms: 1500, event: "tick" } } : {},
     ...inner ? { onBack: "back" } : {},
     ...first || !tv ? {} : { bottomNavigationBar: { type: "NavigationBar", key: "tabs", value: tab, onChanged: "tab", items: TABS.map(([key, icon, es, en]) => ({ key, icon, label: es, labelEn: en })) } },
     body: { type: "Stack", key: "all", flex: 1, background: INK, children: [{ positioned: FILL, type: "SingleChildScrollView", key: "body-" + (first ? "first" : d ? d.type + "-" + (d.id || d.t).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) : st.page || tab), flex: 1, gap: 0, crossAxisAlignment: "stretch", background: INK, children: [
       ...playableCards(),
+      ...!tv && (st.pin || !kino.storage.get("pinAsked")) ? [pinPopup()] : [],
+      // Kino opens only what is already drawn: it is there until it was shown
       ...home2 ? home2.head : [],
       col("in", body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home2 && home2.head.length ? 24 : 0, bottom: 48 }, ...home2 && home2.head.length ? {} : { margin: { top: c.top > 24 ? 48 : 24 } } }),
       ...tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }]
-    ] }, ...first ? [firstBar(st, insets.bottom || 0)] : tv ? [] : [menu(tab, insets.bottom || 0)]] }
+    ] }, ...first ? [firstBar(st, insets.bottom || 0, c.pad)] : tv ? [] : [menu(tab, insets.bottom || 0)]] }
   };
 }
 
@@ -1308,10 +1321,15 @@ var gone = (e, state) => {
 };
 var again = () => ({ state: { drawn: Date.now() } });
 var tops = () => tally(plays()).slice(0, 12).map((x) => x[0]);
+function withOffer(state, may) {
+  if (!may || kino.device === "tv" || kino.storage.get("pinAsked")) return { state };
+  kino.storage.set("pinAsked", "1");
+  return { state: { ...state, pin: 1 }, ui: [{ open: "pin" }] };
+}
 async function loadHome(force) {
   try {
     await homeData(force);
-    return { state: { failed: null, drawn: Date.now() } };
+    return withOffer({ failed: null, drawn: Date.now() }, !force && !isNew());
   } catch (e) {
     return gone(e, { failed: true });
   }
@@ -1388,7 +1406,7 @@ async function begin(st) {
   for (const list3 of songs.slice(0, 3)) await explore(list3[0]);
   const list2 = favArtists();
   write("favArtists", [...picks.filter((x) => !list2.some((y) => y.id === x.id)), ...list2]);
-  return { state: { picked: null, pool: null, drawn: Date.now() }, toast: tw("Listo. Mientras más oyes, mejor atino.", "Done. The more you hear, the better I get.") };
+  return { ...withOffer({ picked: null, pool: null, drawn: Date.now() }, true), toast: tw("Listo. Mientras más oyes, mejor atino.", "Done. The more you hear, the better I get.") };
 }
 function listNamed(st, name) {
   const lists2 = { home: () => (homeNow() || {}).songs, detail: () => st.detail && st.detail.songs, res: () => st.res && st.res.songs, ask: () => st.ask && st.ask.mix && st.ask.mix.songs, best: () => {
@@ -1408,6 +1426,8 @@ async function screenEvent(e) {
   switch (e.name) {
     case "open":
       return loadHome();
+    case "shown":
+      return again();
     case "go":
       return open(st, val);
     case "tick":
@@ -1495,7 +1515,7 @@ async function screenEvent(e) {
     case "picked":
       return begin(st);
     case "skip":
-      return { state: { skipped: true } };
+      return withOffer({ skipped: true }, true);
     case "ask":
       return askFor(st, val.slice(0, 200));
     case "keep": {
