@@ -3,16 +3,17 @@ import { listOf } from "./music.js";
 import { tw } from "./words.js";
 
 export const read = (key) => { try { return JSON.parse(kino.storage.get(key) || "[]"); } catch (e) { return []; } };
-export const write = (key, v) => { try { kino.storage.set(key, JSON.stringify(v)); } catch (e) { kino.log("no se guardó", key, (e && e.message) || ""); } };
+export const write = (key, v) => { try { kino.storage.set(key, JSON.stringify(v)); } catch (e) { kino.log("not kept:", key, (e && e.message) || ""); } };
 export const favs = () => listOf(read("favs")), favArtists = () => listOf(read("favArtists")), recents = () => listOf(read("recents")), opened = () => listOf(read("opened"));
-export const putFirst = (key, x, max) => write(key, [x, ...listOf(read(key)).filter((y) => y.id !== x.id)].slice(0, max));
+/** [x] at the head of a list, with when: the last thing done comes first. */
+export const putFirst = (key, x, max) => write(key, [{ ...x, at: Date.now() }, ...listOf(read(key)).filter((y) => y.id !== x.id)].slice(0, max));
 export function toggle(key, x, max) {
   const list = listOf(read(key)), had = list.some((y) => y.id === x.id);
   write(key, had ? list.filter((y) => y.id !== x.id) : [x, ...list].slice(0, max));
   return !had;
 }
 
-// La sesión de escucha: la lista desde la que se tocó play. upNext entrega lo que sigue.
+// The listening session: the list play was pressed on. upNext hands over what follows.
 export const session = () => { const s = read("session"); return { songs: listOf(s.songs), sent: s.sent === true }; };
 export function startPlay(songs) {
   const first = songs[0];

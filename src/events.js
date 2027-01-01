@@ -1,6 +1,6 @@
 // What each press does.
 import { fromWords, teach } from "./ai.js";
-import { plant, similar } from "./discover.js";
+import { explore, keepPage, pageOf, plant, readNext, similar, taste } from "./discover.js";
 import { favArtists, favs, known, putFirst, recents, shuffled, startPlay, toggle, write } from "./library.js";
 import { addTo, dropList, listById, newList, takeFrom } from "./lists.js";
 import { artistOf, forget, forgetAll, plays, remember, tally } from "./memory.js";
@@ -51,19 +51,43 @@ async function askFor(st, said) {
   } catch (e) { return gone(e, { page: "ask", detail: null, ask: { words, failed: true }, inputs: { aq: "" } }); }
 }
 
-// The artists picked the first time: their songs are where the stations start.
+// The first time. A pick brings a few artists like it, and its page is kept: its songs are where the stations start.
+const poolOf = (st) => st.pool || ((homeNow() || {}).artists || []);
+async function bringLike(st) {
+  const on = st.picked || [], x = on.find((y) => !y.seen);
+  if (!x) return null;
+  const picked = on.map((y) => (y.id === x.id ? { ...y, seen: true } : y));
+  try {
+    const page = await artist(x.id), pool = poolOf(st), have = new Set([...pool, ...on].map((y) => y.id)), at = pool.findIndex((y) => y.id === x.id) + 1;
+    keepPage(x.id, page);
+    return { state: { picked, pool: [...pool.slice(0, at), ...page.similar.filter((y) => !have.has(y.id)).slice(0, 3).map(({ id, t, i }) => ({ id, t, i })), ...pool.slice(at)].slice(0, 80) } };
+  } catch (e) { return gone(e, { picked }); }
+}
+async function firstFind(st, q) {
+  if (!q) return { state: { pool: null, from: "here", turn: 0 } };
+  try { return { state: { pool: (await searchIn("artists", q)).map(({ id, t, i }) => ({ id, t, i })), turn: 0, from: null } }; } catch (e) { return { ...gone(e, {}), toast: tw("No se pudo buscar. Revisa tu conexión.", "Could not search. Check your connection.") }; }
+}
+// The artists of a genre: those of the songs on its page.
+async function firstKind(id) {
+  if (!id || id === "here") return { state: { pool: null, from: "here", turn: 0 } };
+  try {
+    const by = new Map();
+    for (const x of (await genre(id)).songs) if (x.p && !by.has(x.p)) by.set(x.p, { id: x.p, t: artistOf(x), i: x.i });
+    return { state: { pool: [...by.values()], from: id, turn: 0 } };
+  } catch (e) { return { ...gone(e, {}), toast: tw("No se pudo cargar. Prueba otro.", "Could not load. Try another.") }; }
+}
 async function begin(st) {
-  const h = homeNow(), picks = ((h && h.artists) || []).filter((x) => (st.picked || []).includes(x.id)).slice(0, 5);
-  const pages = await Promise.allSettled(picks.map((x) => artist(x.id)));
-  pages.forEach((r, n) => { if (r.status === "fulfilled") plant(picks[n].t, r.value.songs); });
+  const picks = (st.picked || []).map(({ id, t, i }) => ({ id, t, i })), songs = await Promise.all(picks.map(async (x) => (pageOf(x.id) || (await artist(x.id).catch(() => ({ songs: [] })))).songs));
+  picks.forEach((x, n) => plant(x.t, songs[n]));
   remember((m) => { m.picks = picks; });
+  for (const list of songs.slice(0, 3)) await explore(list[0]); // a page brings five songs: too few for a station that lasts
   const list = favArtists();
   write("favArtists", [...picks.filter((x) => !list.some((y) => y.id === x.id)), ...list]);
-  return { state: { picked: null, drawn: Date.now() }, toast: tw("Listo. Mientras más oyes, mejor atino.", "Done. The more you hear, the better I get.") };
+  return { state: { picked: null, pool: null, drawn: Date.now() }, toast: tw("Listo. Mientras más oyes, mejor atino.", "Done. The more you hear, the better I get.") };
 }
 
 function listNamed(st, name) {
-  const lists = { home: () => (homeNow() || {}).songs, detail: () => st.detail && st.detail.songs, res: () => st.res && st.res.songs, ask: () => st.ask && st.ask.mix && st.ask.mix.songs, favs, recents, saved: savedSongs };
+  const lists = { home: () => (homeNow() || {}).songs, detail: () => st.detail && st.detail.songs, res: () => st.res && st.res.songs, ask: () => st.ask && st.ask.mix && st.ask.mix.songs, best: () => { const y = taste(); return y && y.best && y.best.songs; }, favs, recents, saved: savedSongs };
   if (name.startsWith("because:")) { const who = name.slice(8); return similar().filter((x) => x.from === who && artistOf(x) !== who); }
   return listOf(lists[name] ? lists[name]() : []);
 }
@@ -75,7 +99,8 @@ export async function screenEvent(e) {
   switch (e.name) {
     case "open": return loadHome();
     case "go": return open(st, val);
-    case "tick": return (await bringPart(tops())) ? again() : null;
+    case "tick": if ((st.picked || []).some((x) => !x.seen)) return bringLike(st);
+      return (await bringPart(tops())) || (await readNext()) ? again() : null;
     case "retry": {
       const d = st.detail;
       if (d) return open({ ...st, detail: null }, [d.type, d.id, d.t].join("|"));
@@ -110,7 +135,14 @@ export async function screenEvent(e) {
     case "turn": { const all = stations(), at = Math.max(0, all.findIndex((s) => s.id === st.at)), to = all[at + Number(val)]; return to ? { state: { at: to.id } } : null; }
     case "station": return startPlay((stationOf(val) || { songs: [] }).songs);
     case "mix": return startPlay((mixes().find((x) => x.id === val) || { songs: [] }).songs);
-    case "pick": { const on = st.picked || []; return { state: { picked: on.includes(val) ? on.filter((x) => x !== val) : [...on, val].slice(-5) } }; }
+    case "pick": {
+      const on = st.picked || [], x = poolOf(st).find((y) => y.id === val);
+      if (on.some((y) => y.id === val)) return { state: { picked: on.filter((y) => y.id !== val) } };
+      return x ? { state: { picked: [...on, { id: x.id, t: x.t, i: x.i }].slice(-10) } } : null;
+    }
+    case "firstFind": return firstFind(st, val);
+    case "firstKind": return firstKind(val);
+    case "firstMore": return { state: { turn: (st.turn || 0) + 1 } };
     case "picked": return begin(st);
     case "skip": return { state: { skipped: true } };
     case "ask": return askFor(st, val.slice(0, 200));

@@ -4,7 +4,7 @@ import { explore } from "./discover.js";
 import { artistOf, memory, remember, starts } from "./memory.js";
 import { wordsOf } from "./lyrics.js";
 import { readSaved, savedWords, saveAhead, savedSongs, savedStream } from "./offline.js";
-import { known, putFirst, recents, session, write } from "./library.js";
+import { favs, known, putFirst, recents, session, toggle, write } from "./library.js";
 import { genre, homeData, itemOf, link, listOf, related, searchIn, str, trackOf } from "./music.js";
 
 export { screen } from "./screen.js";
@@ -47,7 +47,7 @@ export async function resolve(ref, options) {
   try { return await streamOf(id, !!(options && options.retry), !!saved); } catch (e) { if (saved) return saved; throw e; }
 }
 
-// Al acabarse la cola: primero el resto de la lista que la persona abrió; después, canciones relacionadas.
+// At the end of the queue: first the rest of the list the person opened, then songs like them.
 export async function upNext({ current, queue } = {}) {
   const s = session(), heard = new Set([...s.songs.map((x) => x.id), ...listOf(queue && queue.history).map((x) => String(x.ref).slice(5))]);
   try {
@@ -78,23 +78,29 @@ export async function playerEvent(event) {
   return null;
 }
 
-// «Más así» and «Menos así», in the player.
-export async function playerSlot() {
-  const es = !/^en/i.test(String(kino.lang || ""));
-  return { items: [{ id: "more", icon: "add", label: es ? "Más" : "More" }, { id: "less", icon: "remove", label: es ? "Menos" : "Less" }] };
+// In the player: «Me gusta» keeps the song and looks for more like it; «No más» leaves it at once and never offers it again.
+const playingNow = () => { const m = memory(), last = m.log[m.log.length - 1]; return last && m.songs[last[0]] ? { ...m.songs[last[0]], id: last[0] } : null; };
+// On a phone Kino gives them less than half the width: two words fit, their icons do not.
+export async function playerSlot(ctx) {
+  const en = /^en/i.test(String(kino.lang || "")), tv = !!ctx && ctx.surface === "tv", x = playingNow(), liked = !!x && favs().some((y) => y.id === x.id);
+  return { refreshMs: 3000, items: [{ id: "more", ...(tv ? { icon: liked ? "check" : "heart" } : {}), label: liked ? (en ? "Saved" : "Guardada") : en ? "Like" : "Me gusta" }, { id: "less", ...(tv ? { icon: "close" } : {}), label: en ? "No more" : "No más" }] };
 }
 export async function playerSlotAction(event) {
-  const m = memory(), last = m.log[m.log.length - 1], song = last && { ...m.songs[last[0]], id: last[0] };
-  if (!song || !song.t) return null;
-  if (event.id === "more") { remember((x) => { x.less = x.less.filter((y) => y !== song.id && y !== artistOf(song)); }); explore(song, true); }
-  else remember((x) => { x.less = [...new Set([...x.less, song.id])].slice(-80); });
+  const x = playingNow();
+  if (!x) return null;
+  if (event.id === "more") {
+    if (toggle("favs", x, 200)) { remember((m) => { m.less = m.less.filter((y) => y !== x.id && y !== artistOf(x)); }); explore(x, true); }
+    return null;
+  }
+  remember((m) => { m.less = [...new Set([...m.less, x.id])].slice(-80); });
+  try { const next = ((await kino.player.queue.list()).upcoming || [])[0]; if (next) await kino.player.queue.playAt(next.queueId); } catch (e) { kino.log("next:", e.code || "error"); }
   return null;
 }
 
 const plain = (v) => str(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 export async function lyrics(query) {
   const q = query || {}, yt = str(q.ids && q.ids.youtube);
-  // Una canción abierta desde la pantalla puede llegar sin id: se reconoce por título entre lo que este plugin puso a sonar.
+  // A song opened from the screen may come with no id: it is told by its title among what this plugin played.
   const mine = [...session().songs, ...recents()].find((x) => (yt ? x.id === yt : plain(x.t) === plain(q.title) && (!q.artist || plain(x.a) === plain(q.artist))));
   const id = yt || (mine && mine.id);
   if (!id) return null;

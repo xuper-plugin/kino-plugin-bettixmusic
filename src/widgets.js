@@ -114,8 +114,10 @@ export function flow(key, words, w, size, draw) {
   for (const x of words) { const need = x.t.length * size * 0.72 + 20; if (need > left && lines[lines.length - 1].length) { lines.push([]); left = w; } lines[lines.length - 1].push(x); left -= need; }
   return col(key, lines.map((line, n) => row(key + n, line.map(draw), { gap: 16 })), { gap: 8 });
 }
-/** A small way back in: its picture and its name. */
-export const quick = (x, n) => (x.type || mayPlay([x])) && row("qk" + n, [pic("qk" + n + "I", x.i, 48, { radius: "none" }), text("qk" + n + "T", x.t, "caption", { bold: true, maxLines: 2, flex: 1 })], { gap: 8, h: 48, radius: "medium", background: SOFT, onTap: x.type ? ev("go", openArg(x.type, x)) : ev("play", "recents|" + x.id) });
+/** A small way back in: its picture, its name and what it is. */
+const KIND = { artist: ["Artista", "Artist"], album: ["Álbum", "Album"], playlist: ["Lista", "Playlist"] };
+export const quick = (x, n) => (x.type || mayPlay([x])) && row("qk" + n, [pic("qk" + n + "I", x.i, 48, { radius: "none" }), col("qk" + n + "C", [text("qk" + n + "T", x.t, "caption", { bold: true }), { type: "Text", key: "qk" + n + "K", style: "caption", maxLines: 1, color: FAINT, ...(x.type ? tw(...KIND[x.type]) : { text: x.a || " " }) }], { flex: 1, gap: 0 })],
+  { gap: 8, h: 48, radius: "medium", background: SOFT, onTap: x.type ? ev("go", openArg(x.type, x)) : ev("play", "recents|" + x.id) });
 
 export const failed = () => ({ type: "MaterialBanner", key: "fail", role: "error", ...tw("No se pudo cargar. Revisa tu conexión.", "Could not load. Check your connection."), action: { ...tw("Reintentar", "Retry", "label"), onTap: ev("retry") } });
 export const empty = (key, icon, title, body) => ({ type: "emptyState", key, icon, ...tw(title[0], title[1], "title"), ...tw(body[0], body[1]) });

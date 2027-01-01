@@ -91,4 +91,4 @@ export function forget(key) {
     if (drop) m.log = m.log.filter((x) => { const s = m.songs[x[0]]; return !(s && artistOf(s) === drop[0] && (kind === "skip" ? x[2] === SKIPPED : partOf(x[1]) === drop[1])); });
   });
 }
-export function forgetAll() { write("memory", {}); write("similar", {}); }
+export function forgetAll() { write("memory", {}); write("similar", {}); write("tastes", {}); }

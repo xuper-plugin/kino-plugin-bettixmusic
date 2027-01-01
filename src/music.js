@@ -40,10 +40,10 @@ async function charts() {
   const data = await yt("browse", { browseId: "FEmusic_charts" });
   const lists = only(data, "playlist"), list = lists.find((x) => !/\d/.test(x.t)) || lists[0];
   const songs = list ? songsIn(mainList(await yt("browse", { browseId: list.id }))).slice(0, MAX_ROWS) : [];
-  return { songs, artists: cardsOf(only(data, "artist"), 10), lists: cardsOf(lists, 6), hero: { t: "Top " + songs.length, s: list ? list.t : "", i: songs[0] ? songs[0].i : "" } };
+  return { songs, artists: cardsOf(only(data, "artist"), 40), lists: cardsOf(lists, 6), hero: { t: "Top " + songs.length, s: list ? list.t : "", i: songs[0] ? songs[0].i : "" } };
 }
 
-const SHAPE = 2; // of what is kept: another one is asked again
+const SHAPE = 3; // of what is kept: another one is asked again
 const kept = () => { try { const k = JSON.parse(kino.storage.get("home") || "null"); return k && k.home && k.v === SHAPE && k.lang === kino.lang ? k : null; } catch (e) { return null; } };
 
 /** What is kept of the Home, whatever its age: { songs, artists, genres, lists, hero, news?, genre? }, or null. */
@@ -124,7 +124,7 @@ export async function album(id) {
 export async function artist(id) {
   const data = await yt("browse", { browseId: id }), head = headOf(data), all = itemsOf(data), list = mainList(data);
   return { t: txt(head.title), i: imageOf(head), songs: list === data ? [] : songsIn(list), albums: cardsOf(all.filter((x) => x.type === "album"), 15),
-    similar: cardsOf(all.filter((x) => x.type === "artist" && x.id !== id), 12), more: str(list.bottomEndpoint?.browseEndpoint?.browseId) };
+    similar: cardsOf(all.filter((x) => x.type === "artist" && x.id !== id), 12), playlists: cardsOf(all.filter((x) => x.type === "playlist"), 10), more: str(list.bottomEndpoint?.browseEndpoint?.browseId) };
 }
 
 export const related = async (id) => songsOf(radioOf(await yt("next", { videoId: id, playlistId: "RDAMVM" + id, isAudioOnly: true })));

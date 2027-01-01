@@ -286,9 +286,9 @@ async function charts() {
   const data = await yt("browse", { browseId: "FEmusic_charts" });
   const lists2 = only(data, "playlist"), list2 = lists2.find((x) => !/\d/.test(x.t)) || lists2[0];
   const songs = list2 ? songsIn(mainList(await yt("browse", { browseId: list2.id }))).slice(0, MAX_ROWS) : [];
-  return { songs, artists: cardsOf(only(data, "artist"), 10), lists: cardsOf(lists2, 6), hero: { t: "Top " + songs.length, s: list2 ? list2.t : "", i: songs[0] ? songs[0].i : "" } };
+  return { songs, artists: cardsOf(only(data, "artist"), 40), lists: cardsOf(lists2, 6), hero: { t: "Top " + songs.length, s: list2 ? list2.t : "", i: songs[0] ? songs[0].i : "" } };
 }
-var SHAPE = 2;
+var SHAPE = 3;
 var kept = () => {
   try {
     const k = JSON.parse(kino.storage.get("home") || "null");
@@ -384,6 +384,7 @@ async function artist(id) {
     songs: list2 === data ? [] : songsIn(list2),
     albums: cardsOf(all.filter((x) => x.type === "album"), 15),
     similar: cardsOf(all.filter((x) => x.type === "artist" && x.id !== id), 12),
+    playlists: cardsOf(all.filter((x) => x.type === "playlist"), 10),
     more: str(list2.bottomEndpoint?.browseEndpoint?.browseId)
   };
 }
@@ -412,14 +413,14 @@ var write = (key, v) => {
   try {
     kino.storage.set(key, JSON.stringify(v));
   } catch (e) {
-    kino.log("no se guardó", key, e && e.message || "");
+    kino.log("not kept:", key, e && e.message || "");
   }
 };
 var favs = () => listOf(read("favs"));
 var favArtists = () => listOf(read("favArtists"));
 var recents = () => listOf(read("recents"));
 var opened = () => listOf(read("opened"));
-var putFirst = (key, x, max) => write(key, [x, ...listOf(read(key)).filter((y) => y.id !== x.id)].slice(0, max));
+var putFirst = (key, x, max) => write(key, [{ ...x, at: Date.now() }, ...listOf(read(key)).filter((y) => y.id !== x.id)].slice(0, max));
 function toggle(key, x, max) {
   const list2 = listOf(read(key)), had = list2.some((y) => y.id === x.id);
   write(key, had ? list2.filter((y) => y.id !== x.id) : [x, ...list2].slice(0, max));
@@ -541,6 +542,7 @@ function forget(key) {
 function forgetAll() {
   write("memory", {});
   write("similar", {});
+  write("tastes", {});
 }
 
 // src/discover.js
@@ -586,6 +588,50 @@ function because(top, m = memory()) {
 function plant(artist2, songs) {
   const s = kept2(), now = Math.floor(Date.now() / 1e3), have = new Set(s.list.map((x) => x.id));
   write("similar", { seen: s.seen, list: [...songs.filter((x) => !have.has(x.id)).map((x) => ({ ...x, from: artist2, of: [artist2], at: now })), ...s.list].slice(0, KEPT) });
+}
+var WEEK_S = 7 * 86400;
+var CLOSEST = 3;
+var PAGES = 12;
+var pages = () => {
+  const p = read("tastes");
+  return Array.isArray(p) ? {} : p;
+};
+var nowS2 = () => Math.floor(Date.now() / 1e3);
+function closest(m = memory()) {
+  const all = plays(m).slice(-80).reverse().filter((x) => x.p), names = new Map(all.map((x) => [x.p, artistOf(x)]));
+  const list2 = [...tally(all, (x) => x.p).map(([id]) => ({ id, t: names.get(id) })), ...m.picks];
+  return list2.filter((x, n) => !m.less.includes(x.t) && list2.findIndex((y) => y.id === x.id) === n).slice(0, CLOSEST);
+}
+function keepPage(id, page, at = nowS2()) {
+  const { t, songs, albums, similar: like, playlists } = page;
+  write("tastes", Object.fromEntries(Object.entries({ ...pages(), [id]: { at, t, songs: listOf(songs).slice(0, 10), albums: listOf(albums).slice(0, 10), similar: listOf(like), playlists: listOf(playlists) } }).sort((a, b) => b[1].at - a[1].at).slice(0, PAGES)));
+}
+var pageOf = (id) => pages()[id];
+var unread = () => {
+  const p = pages();
+  return closest().find((x) => !p[x.id] || nowS2() - p[x.id].at > WEEK_S);
+};
+async function readNext() {
+  const x = unread();
+  if (!x) return false;
+  try {
+    keepPage(x.id, await artist(x.id));
+  } catch (e) {
+    kino.log("artist page:", e.code || "error");
+    keepPage(x.id, pageOf(x.id) || { t: x.t }, nowS2() - WEEK_S + 3600);
+  }
+  return true;
+}
+var byTurns = (lists2, max) => {
+  const out = /* @__PURE__ */ new Map();
+  for (let n = 0; n < 12; n++) for (const l of lists2) if (l[n] && !out.has(l[n].id)) out.set(l[n].id, l[n]);
+  return [...out.values()].slice(0, max);
+};
+function taste(m = memory()) {
+  const p = pages(), near = closest(m).filter((x) => p[x.id]).map((x) => ({ ...p[x.id], id: x.id, t: p[x.id].t || x.t })), of = (key) => near.map((x) => listOf(x[key]));
+  if (!near.length) return null;
+  const top = near.map((x) => ({ id: x.id, t: x.t, songs: x.songs.filter((y) => welcome(y, m)) })).find((x) => x.songs.length >= 3);
+  return { best: top || null, artists: byTurns(of("similar"), 12).filter((x) => !near.some((y) => y.id === x.id) && !m.less.includes(x.t)), albums: byTurns(near.map((x) => listOf(x.albums).map((y) => ({ ...y, a: [x.t, y.a].filter(Boolean).join(" · ") }))), 12), playlists: byTurns(of("playlists"), 12) };
 }
 
 // src/lyrics.js
@@ -956,7 +1002,12 @@ function flow(key, words, w, size, draw) {
   }
   return col(key, lines.map((line, n) => row(key + n, line.map(draw), { gap: 16 })), { gap: 8 });
 }
-var quick = (x, n) => (x.type || mayPlay([x])) && row("qk" + n, [pic("qk" + n + "I", x.i, 48, { radius: "none" }), text("qk" + n + "T", x.t, "caption", { bold: true, maxLines: 2, flex: 1 })], { gap: 8, h: 48, radius: "medium", background: SOFT, onTap: x.type ? ev("go", openArg(x.type, x)) : ev("play", "recents|" + x.id) });
+var KIND = { artist: ["Artista", "Artist"], album: ["Álbum", "Album"], playlist: ["Lista", "Playlist"] };
+var quick = (x, n) => (x.type || mayPlay([x])) && row(
+  "qk" + n,
+  [pic("qk" + n + "I", x.i, 48, { radius: "none" }), col("qk" + n + "C", [text("qk" + n + "T", x.t, "caption", { bold: true }), { type: "Text", key: "qk" + n + "K", style: "caption", maxLines: 1, color: FAINT, ...x.type ? tw(...KIND[x.type]) : { text: x.a || " " } }], { flex: 1, gap: 0 })],
+  { gap: 8, h: 48, radius: "medium", background: SOFT, onTap: x.type ? ev("go", openArg(x.type, x)) : ev("play", "recents|" + x.id) }
+);
 var failed = () => ({ type: "MaterialBanner", key: "fail", role: "error", ...tw("No se pudo cargar. Revisa tu conexión.", "Could not load. Check your connection."), action: { ...tw("Reintentar", "Retry", "label"), onTap: ev("retry") } });
 var empty = (key, icon, title, body) => ({ type: "emptyState", key, icon, ...tw(title[0], title[1], "title"), ...tw(body[0], body[1]) });
 var skeleton = () => [{ type: "Skeleton", key: "sk0", shape: "block", h: 240 }, ...[1, 2, 3, 4].map((i) => ({ type: "Skeleton", key: "sk" + i, shape: "block", h: 64 }))];
@@ -968,21 +1019,29 @@ var aiWords = (c) => c.claudia ? ["Pídele música a ClaudIA", "Ask ClaudIA for 
 var ASKS = [["Para manejar de noche", "For driving at night"], ["Algo que no conozca", "Something I do not know"], ["Para cocinar en familia", "For cooking with the family"], ["Viejitas pero buenas", "Oldies but goodies"]];
 var pill = (key, es, en, action) => row(key, [{ type: "Text", key: key + "t", style: "caption", bold: true, maxLines: 1, color: PAPER, ...tw(es, en) }], { padding: { x: 16, y: 12 }, radius: "full", background: SOFT, onTap: action });
 var isNew = (m = memory()) => !m.log.length && !m.picks.length && !m.made.length && !favs().length && !recents().length;
+var SHOWN = 12;
 function firstView(st) {
-  const h = homeNow(), on = st.picked || [], left = Math.max(0, 3 - on.length);
-  if (st.failed) return [failed()];
+  const h = homeNow(), on = st.picked || [], is = new Set(on.map((x) => x.id));
+  if (st.failed && !h) return [failed()];
   if (!h) return skeleton();
+  const pool = st.pool || h.artists, from = pool.length > SHOWN ? (st.turn || 0) * SHOWN % pool.length : 0, people2 = pool.slice(from, from + SHOWN), kinds = h.genres.filter((g) => !g.mood);
   return [
-    big("ft", tw("¿Con qué arrancamos?", "Where do we start?"), 34, PAPER, { maxLines: 2 }),
-    { type: "Text", key: "fs", style: "p", color: FAINT, ...tw("Toca tres artistas o más. No hay cuenta: lo que aprendo de ti se queda en este aparato.", "Tap three artists or more. There is no account: what I learn of you stays on this device.") },
-    { type: "GridView", key: "fg", columns: { compact: 3, medium: 5, expanded: 5 }, gap: 12, children: h.artists.slice(0, 10).map((x, n) => {
-      const k = "f" + n, y = on.includes(x.id);
-      return col(k, [pic(k + "I", x.i, 96, { radius: "full", ...y ? { border: { width: 4, color: GOLD } } : {} }), { type: "Text", key: k + "N", style: "caption", bold: true, maxLines: 2, textAlign: "center", text: x.t, ...y ? { color: GOLD } : {} }], { gap: 8, crossAxisAlignment: "center", selected: y, onTap: ev("pick", x.id) });
-    }) },
-    { type: "ElevatedButton", key: "fgo", enabled: !left, ...left ? label("Faltan " + left, left + " to go") : label("Armar mis emisoras", "Make my stations"), onPressed: ev("picked", void 0, { timeoutMs: 28e3 }) },
-    { type: "TextButton", key: "fno", ...label("Ahora no", "Not now"), onPressed: ev("skip") }
+    big("ft", tw("¿Qué te\ngusta oír?", "What do\nyou like?"), 34, PAPER, { maxLines: 2 }),
+    { type: "Text", key: "fs", style: "p", color: FAINT, ...tw("Toca los artistas que te gusten o búscalos. No hay cuenta: lo que aprendo de ti se queda en este aparato.", "Tap the artists you like, or look them up. There is no account: what I learn of you stays on this device.") },
+    { type: "TextField", key: "fq", kind: "search", ...label("Busca un artista", "Look up an artist"), maxLength: 60, value: "", onSubmitted: "firstFind", trailingIcon: "search", onTrailingTap: "firstFind", ...tw("Buscar", "Search", "trailingLabel") },
+    { type: "SingleChildScrollView", key: "fkS", direction: "horizontal", children: [{ type: "Chips", key: "fk", value: st.from || "here", onChanged: "firstKind", options: [{ value: "here", label: "De aquí", labelEn: "Local" }, ...kinds.slice(0, 20).map((g) => ({ value: g.id, label: g.t }))] }] },
+    ...on.length ? [rail("fp", on.map((x) => row("fp-" + safeKey(x.id), [pic("fpi-" + safeKey(x.id), x.i, 32, { radius: "full" }), { type: "Text", key: "fpt-" + safeKey(x.id), style: "caption", bold: true, maxLines: 1, color: INK, text: x.t }, { type: "Icon", key: "fpx-" + safeKey(x.id), name: "close", size: 16, color: INK }], { gap: 8, padding: { x: 8, y: 4 }, radius: "full", background: GOLD, onTap: ev("pick", x.id) })), 8)] : [],
+    ...people2.length ? [{ type: "GridView", key: "fg", columns: { compact: 3, medium: 5, expanded: 6 }, gap: 12, children: people2.map((x, n) => {
+      const k = "f" + n, y = is.has(x.id);
+      return col(k, [{ type: "Column", key: k + "B", padding: 4, radius: "full", ...y ? { background: GOLD } : {}, children: [pic(k + "I", x.i, 96, { radius: "full" })] }, { type: "Text", key: k + "N", style: "caption", bold: true, maxLines: 2, textAlign: "center", text: x.t, ...y ? { color: GOLD } : {} }], { gap: 4, crossAxisAlignment: "center", selected: y, onTap: ev("pick", x.id) });
+    }) }] : [{ type: "Text", key: "f0", style: "p", ...tw("No encontré a nadie con ese nombre. Prueba a escribirlo de otra forma.", "I found nobody by that name. Try writing it another way.") }],
+    ...pool.length > SHOWN ? [{ type: "TextButton", key: "fm", icon: "refresh", ...label("Ver otros", "Show others"), onPressed: ev("firstMore") }] : []
   ];
 }
+var firstBar = (st, under) => {
+  const n = (st.picked || []).length;
+  return col("fbB", [row("fb", [{ type: "TextButton", key: "fno", ...label("Ahora no", "Not now"), onPressed: ev("skip") }, { type: "ElevatedButton", key: "fgo", flex: 1, enabled: n > 0, ...n ? label("Armar mis emisoras", "Make my stations") : label("Elige al menos uno", "Pick at least one"), onPressed: ev("picked", void 0, { timeoutMs: 28e3 }) }], { gap: 12, padding: { x: 16, y: 12 } }), ...under ? [{ type: "Spacer", key: "fbS", h: [16, 24, 32, 40, 48, 64, 80, 96, 120, 160].find((v) => v >= under) || 160 }] : []], { background: DEEP, positioned: { left: 0, right: 0, bottom: 0 } });
+};
 function weekCard(w) {
   const sizes = [16, 24, 32, 40, 48, 64, 80, 96], most = Math.max(...w.days.map((d) => d.n)), names = [["D", "S"], ["L", "M"], ["M", "T"], ["M", "W"], ["J", "T"], ["V", "F"], ["S", "S"]];
   return col("wk", [
@@ -998,8 +1057,17 @@ function homeView(st, c) {
   if (!h) return { head: [], body: skeleton() };
   const m = memory(), all = stations(), at = Math.max(0, all.findIndex((s) => s.id === st.at)), heard = plays(m), tops2 = tally(heard).map((x) => x[0]);
   mayPlay(all.map((s) => s.songs[0]));
-  const back = [...new Map([...opened(), ...[...new Map(recents().map((x) => [x.id, x])).values()]].map((x) => [x.id, x])).values()].slice(0, 6);
-  const mine = mixes(), why = because(tops2.slice(0, 8), m).slice(0, 2), w = week(m), moods = h.genres.filter((g) => g.mood), kinds = h.genres.filter((g) => !g.mood), lists2 = (h.genre && h.genre.playlists.length ? h.genre.playlists : h.lists) || [];
+  const back = [], names = /* @__PURE__ */ new Set();
+  for (const x of [...opened(), ...recents()].sort((p, q) => (q.at || 0) - (p.at || 0))) {
+    const name = x.t.toLowerCase().trim();
+    if (!names.has(name) && back.length < 6) {
+      names.add(name);
+      back.push(x);
+    }
+  }
+  const mine = mixes(), why = because(tops2.slice(0, 8), m).slice(0, 2), w = week(m), moods = h.genres.filter((g) => g.mood), kinds = h.genres.filter((g) => !g.mood);
+  const y = taste(m), own = /* @__PURE__ */ new Set([...tops2, ...y ? y.artists.map((x) => x.t) : []]), out = (h.news || []).filter((x) => !y || own.has(x.a.split(" · ")[0])), discs = y ? [...out, ...y.albums.filter((x) => !out.some((z) => z.id === x.id))].slice(0, 12) : out;
+  const lists2 = (y ? y.playlists : h.genre && h.genre.playlists.length ? h.genre.playlists : h.lists) || [];
   const askMore = [{ type: "Button", variant: "secondary", key: "hask", icon: "magic", ...label(...aiWords(c)), onPressed: ev("page", "ask") }];
   const quiet = /calm|triste|sad|romance|dormir|sleep|concentr|focus|chill/i, tint = ["#8FE3CF", "#FF9B76", "#B3ABFF", "#F08BE0", GOLD, "#CFC4F2"];
   return {
@@ -1012,12 +1080,14 @@ function homeView(st, c) {
       ...back.length ? [section("back", "Sigue donde ibas", "Pick up where you were", [{ type: "GridView", key: "backG", columns: { compact: 2, medium: 3, expanded: 3 }, gap: 8, children: back.map(quick) }])] : [],
       ...mine.length ? [section("mix", "Mezclas para ti", "Mixes for you", [rail("mixR", mine.map((x) => mixCard(x, "mx", ev("mix", x.id))))])] : [],
       ...why.map((x, n) => section("why" + n, "Porque oíste a " + x.artist, "Because you heard " + x.artist, [songCards(x.songs, "because:" + x.artist)])),
+      ...y && y.best ? [section("best", "Lo más escuchado de " + y.best.t, "Most played by " + y.best.t, [songList(y.best.songs.slice(0, 5), "best", true)], ["Ver más", "See more", ev("go", openArg("artist", y.best))])] : [],
+      ...y && y.artists.length ? [section("art", "Artistas para ti", "Artists for you", [people("ar", y.artists)])] : [],
+      ...!y && h.songs.length ? [section("top", "Lo más escuchado aquí", "Most played here", [songList(h.songs.slice(0, 5), "home", true)], ["Ver las " + h.songs.length, "See all " + h.songs.length, ev("go", "top||" + h.hero.t)])] : [],
       ...moods.length ? [section("mood", "¿Cómo vienes hoy?", "How are you today?", [flow("moodR", moods.slice(0, 9).map((g, n) => ({ ...g, n })), c.w - c.pad * 2, 26, (g) => ({ type: "Text", key: "mo" + g.n, style: "h3", font: quiet.test(g.t) ? "fina" : "fuerte", size: 26, maxLines: 1, color: tint[g.n % tint.length], text: g.t, onTap: ev("go", openArg("genre", g)) }))])] : [],
-      ...(h.news || []).length ? [section("new", "Recién salido", "Just out", [openCards("nw", "album", h.news)])] : [],
+      ...discs.length ? [section("new", y ? "Discos para ti" : "Recién salido", y ? "Albums for you" : "Just out", [openCards("nw", "album", discs)])] : [],
       ...w ? [weekCard(w)] : [],
-      ...h.songs.length ? [section("top", "Lo más escuchado aquí", "Most played here", [songList(h.songs.slice(0, 5), "home", true)], ["Ver las " + h.songs.length, "See all " + h.songs.length, ev("go", "top||" + h.hero.t)])] : [],
-      ...h.artists.length ? [section("art", "Los que más suenan aquí", "Who plays most here", [people("ar", h.artists)])] : [],
-      ...lists2.length ? [section("lst", "Listas para cada rato", "Lists for every moment", [openCards("ls", "playlist", lists2)])] : [],
+      ...y || !h.artists.length ? [] : [section("art", "Los que más suenan aquí", "Who plays most here", [people("ar", h.artists.slice(0, 12))])],
+      ...lists2.length ? [section("lst", y ? "Listas para ti" : "Listas para cada rato", y ? "Playlists for you" : "Lists for every moment", [openCards("ls", "playlist", lists2)])] : [],
       ...kinds.length ? [section("gen", "Explora", "Explore", [genreGrid(kinds.slice(0, 6))], ["Ver todos", "See all", ev("tab", "search")])] : []
     ]
   };
@@ -1154,7 +1224,7 @@ async function screen(ctx) {
   }
   const tab = st.tab || "home", d = st.page === "song" ? null : st.detail, first = !d && !st.page && tab === "home" && isNew() && !st.skipped, home2 = !d && !st.page && !first && tab === "home" ? homeView(st, c) : null;
   const body = first ? firstView(st) : home2 ? home2.body : d ? detailView(st, c) : st.page === "ask" ? askView(st, c) : st.page === "memory" ? memoryView(st, c) : st.page === "song" ? songView(st) : tab === "search" ? searchView(st, c) : mineView(st, c);
-  const inner = d || st.page || tab !== "home", waiting = home2 && !st.failed && partLeft();
+  const inner = d || st.page || tab !== "home", waiting = home2 && !st.failed && (partLeft() || unread()) || first && (st.picked || []).some((x) => !x.seen);
   return {
     type: "Scaffold",
     immersive: true,
@@ -1165,8 +1235,8 @@ async function screen(ctx) {
       ...playableCards(),
       ...home2 ? home2.head : [],
       col("in", body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home2 && home2.head.length ? 24 : 0, bottom: 48 }, ...home2 && home2.head.length ? {} : { margin: { top: c.top > 24 ? 48 : 24 } } }),
-      ...first || tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }]
-    ] }, ...first || tv ? [] : [menu(tab, insets.bottom || 0)]] }
+      ...tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }]
+    ] }, ...first ? [firstBar(st, insets.bottom || 0)] : tv ? [] : [menu(tab, insets.bottom || 0)]] }
   };
 }
 
@@ -1278,21 +1348,53 @@ async function askFor(st, said) {
     return gone(e, { page: "ask", detail: null, ask: { words, failed: true }, inputs: { aq: "" } });
   }
 }
+var poolOf = (st) => st.pool || ((homeNow() || {}).artists || []);
+async function bringLike(st) {
+  const on = st.picked || [], x = on.find((y) => !y.seen);
+  if (!x) return null;
+  const picked = on.map((y) => y.id === x.id ? { ...y, seen: true } : y);
+  try {
+    const page = await artist(x.id), pool = poolOf(st), have = new Set([...pool, ...on].map((y) => y.id)), at = pool.findIndex((y) => y.id === x.id) + 1;
+    keepPage(x.id, page);
+    return { state: { picked, pool: [...pool.slice(0, at), ...page.similar.filter((y) => !have.has(y.id)).slice(0, 3).map(({ id, t, i }) => ({ id, t, i })), ...pool.slice(at)].slice(0, 80) } };
+  } catch (e) {
+    return gone(e, { picked });
+  }
+}
+async function firstFind(st, q) {
+  if (!q) return { state: { pool: null, from: "here", turn: 0 } };
+  try {
+    return { state: { pool: (await searchIn("artists", q)).map(({ id, t, i }) => ({ id, t, i })), turn: 0, from: null } };
+  } catch (e) {
+    return { ...gone(e, {}), toast: tw("No se pudo buscar. Revisa tu conexión.", "Could not search. Check your connection.") };
+  }
+}
+async function firstKind(id) {
+  if (!id || id === "here") return { state: { pool: null, from: "here", turn: 0 } };
+  try {
+    const by = /* @__PURE__ */ new Map();
+    for (const x of (await genre(id)).songs) if (x.p && !by.has(x.p)) by.set(x.p, { id: x.p, t: artistOf(x), i: x.i });
+    return { state: { pool: [...by.values()], from: id, turn: 0 } };
+  } catch (e) {
+    return { ...gone(e, {}), toast: tw("No se pudo cargar. Prueba otro.", "Could not load. Try another.") };
+  }
+}
 async function begin(st) {
-  const h = homeNow(), picks = (h && h.artists || []).filter((x) => (st.picked || []).includes(x.id)).slice(0, 5);
-  const pages = await Promise.allSettled(picks.map((x) => artist(x.id)));
-  pages.forEach((r, n) => {
-    if (r.status === "fulfilled") plant(picks[n].t, r.value.songs);
-  });
+  const picks = (st.picked || []).map(({ id, t, i }) => ({ id, t, i })), songs = await Promise.all(picks.map(async (x) => (pageOf(x.id) || await artist(x.id).catch(() => ({ songs: [] }))).songs));
+  picks.forEach((x, n) => plant(x.t, songs[n]));
   remember((m) => {
     m.picks = picks;
   });
+  for (const list3 of songs.slice(0, 3)) await explore(list3[0]);
   const list2 = favArtists();
   write("favArtists", [...picks.filter((x) => !list2.some((y) => y.id === x.id)), ...list2]);
-  return { state: { picked: null, drawn: Date.now() }, toast: tw("Listo. Mientras más oyes, mejor atino.", "Done. The more you hear, the better I get.") };
+  return { state: { picked: null, pool: null, drawn: Date.now() }, toast: tw("Listo. Mientras más oyes, mejor atino.", "Done. The more you hear, the better I get.") };
 }
 function listNamed(st, name) {
-  const lists2 = { home: () => (homeNow() || {}).songs, detail: () => st.detail && st.detail.songs, res: () => st.res && st.res.songs, ask: () => st.ask && st.ask.mix && st.ask.mix.songs, favs, recents, saved: savedSongs };
+  const lists2 = { home: () => (homeNow() || {}).songs, detail: () => st.detail && st.detail.songs, res: () => st.res && st.res.songs, ask: () => st.ask && st.ask.mix && st.ask.mix.songs, best: () => {
+    const y = taste();
+    return y && y.best && y.best.songs;
+  }, favs, recents, saved: savedSongs };
   if (name.startsWith("because:")) {
     const who = name.slice(8);
     return similar().filter((x) => x.from === who && artistOf(x) !== who);
@@ -1309,7 +1411,8 @@ async function screenEvent(e) {
     case "go":
       return open(st, val);
     case "tick":
-      return await bringPart(tops()) ? again() : null;
+      if ((st.picked || []).some((x) => !x.seen)) return bringLike(st);
+      return await bringPart(tops()) || await readNext() ? again() : null;
     case "retry": {
       const d = st.detail;
       if (d) return open({ ...st, detail: null }, [d.type, d.id, d.t].join("|"));
@@ -1379,9 +1482,16 @@ async function screenEvent(e) {
     case "mix":
       return startPlay((mixes().find((x) => x.id === val) || { songs: [] }).songs);
     case "pick": {
-      const on = st.picked || [];
-      return { state: { picked: on.includes(val) ? on.filter((x) => x !== val) : [...on, val].slice(-5) } };
+      const on = st.picked || [], x = poolOf(st).find((y) => y.id === val);
+      if (on.some((y) => y.id === val)) return { state: { picked: on.filter((y) => y.id !== val) } };
+      return x ? { state: { picked: [...on, { id: x.id, t: x.t, i: x.i }].slice(-10) } } : null;
     }
+    case "firstFind":
+      return firstFind(st, val);
+    case "firstKind":
+      return firstKind(val);
+    case "firstMore":
+      return { state: { turn: (st.turn || 0) + 1 } };
     case "picked":
       return begin(st);
     case "skip":
@@ -1518,21 +1628,35 @@ async function playerEvent(event) {
   if (before) saveAhead(song.id).then(() => explore(before));
   return null;
 }
-async function playerSlot() {
-  const es = !/^en/i.test(String(kino.lang || ""));
-  return { items: [{ id: "more", icon: "add", label: es ? "Más" : "More" }, { id: "less", icon: "remove", label: es ? "Menos" : "Less" }] };
+var playingNow = () => {
+  const m = memory(), last = m.log[m.log.length - 1];
+  return last && m.songs[last[0]] ? { ...m.songs[last[0]], id: last[0] } : null;
+};
+async function playerSlot(ctx) {
+  const en = /^en/i.test(String(kino.lang || "")), tv = !!ctx && ctx.surface === "tv", x = playingNow(), liked = !!x && favs().some((y) => y.id === x.id);
+  return { refreshMs: 3e3, items: [{ id: "more", ...tv ? { icon: liked ? "check" : "heart" } : {}, label: liked ? en ? "Saved" : "Guardada" : en ? "Like" : "Me gusta" }, { id: "less", ...tv ? { icon: "close" } : {}, label: en ? "No more" : "No más" }] };
 }
 async function playerSlotAction(event) {
-  const m = memory(), last = m.log[m.log.length - 1], song = last && { ...m.songs[last[0]], id: last[0] };
-  if (!song || !song.t) return null;
+  const x = playingNow();
+  if (!x) return null;
   if (event.id === "more") {
-    remember((x) => {
-      x.less = x.less.filter((y) => y !== song.id && y !== artistOf(song));
-    });
-    explore(song, true);
-  } else remember((x) => {
-    x.less = [.../* @__PURE__ */ new Set([...x.less, song.id])].slice(-80);
+    if (toggle("favs", x, 200)) {
+      remember((m) => {
+        m.less = m.less.filter((y) => y !== x.id && y !== artistOf(x));
+      });
+      explore(x, true);
+    }
+    return null;
+  }
+  remember((m) => {
+    m.less = [.../* @__PURE__ */ new Set([...m.less, x.id])].slice(-80);
   });
+  try {
+    const next = ((await kino.player.queue.list()).upcoming || [])[0];
+    if (next) await kino.player.queue.playAt(next.queueId);
+  } catch (e) {
+    kino.log("next:", e.code || "error");
+  }
   return null;
 }
 var plain3 = (v) => str(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

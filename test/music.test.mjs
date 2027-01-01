@@ -165,17 +165,31 @@ test("lyrics: with the time of each word; else of each line; else YouTube's text
   assert.ok(await a.p.lyrics({ title: "MODITA ANTIGUA", artist: "ryan castro y sog" }));
 });
 
-test("the first time it asks for three artists, and the stations start from them", async () => {
+test("the first time: artists from here, by genre or by name; each pick brings others like it, and the stations start from them", async () => {
   const a = await app();
   has(await a.view(), "Skeleton");
   await a.press("open");
   const people = homeOf(a).artists;
-  has(await a.view(), "¿Con qué arrancamos?", "Faltan 3", people[0].t);
-  for (const x of people.slice(0, 3)) await a.press("pick", x.id);
-  has(await a.view(), "Armar mis emisoras");
-  await a.press("picked");
+  has(await a.view(), "gusta oír?", "Elige al menos uno", people[0].t, "Urbano");
+  await a.press("firstFind", undefined, "karol g");
+  has(await a.view(), "Bad Bunny");
+  await a.press("pick", "UC7n3gWRN0vQzgiOKc51aZ4w");
+  has(await a.view(), "Armar mis emisoras", '"every"');
+  await a.press("tick");
   const v = await a.view();
-  has(v, "Casi seguro te gusta", "por los artistas que elegiste", '"immersive":true');
+  assert.doesNotMatch(v, /"every"/);
+  has(v, "Mau y Ricky"); // like KAROL G, next to her
+  await a.press("firstKind", undefined, homeOf(a).genres[0].id);
+  has(await a.view(), "KAROL G"); // still picked, whatever is on show
+  assert.ok(a.state().pool.every((x) => /^UC/.test(x.id)));
+  await a.press("pick", a.state().pool[0].id);
+  await a.press("pick", a.state().pool[0].id);
+  assert.equal(a.state().picked.length, 1);
+  const n = a.asked.length;
+  await a.press("picked");
+  assert.deepEqual(a.asked.slice(n), ["next"]); // its songs were brought with the pick; these are others like them
+  assert.ok(JSON.parse(a.store.similar).list.length > 8);
+  has(await a.view(), "Casi seguro te gusta", "por los artistas que elegiste", '"immersive":true');
   assert.match((await a.press("station", "new")).go.play.ref, /^song:/);
 });
 
@@ -195,7 +209,7 @@ test("what is heard teaches: similar songs are looked for in the background and 
   has(await a.view(), "A qué horas oyes música", "Olvidar: ");
 });
 
-test("«Menos así» and a rule leave songs out; «Más así» looks for more; all can be forgotten", async () => {
+test("«No más» and a rule leave songs out; «Me gusta» keeps one and looks for more; all can be forgotten", async () => {
   const a = await app({ ai: async () => ({ ok: true, text: '{"words":["amargura"],"artists":[]}' }) });
   await a.press("open");
   const songs = homeOf(a).songs;
@@ -203,14 +217,18 @@ test("«Menos así» and a rule leave songs out; «Más así» looks for more; a
   has(await a.view(), "AMARGURA");
   await a.press("teach", undefined, "No me pongas AMARGURA");
   assert.equal((await a.view()).includes("AMARGURA"), false);
-  assert.equal((await a.p.playerSlot()).items.length, 2);
+  assert.deepEqual((await a.p.playerSlot()).items.map((x) => x.label), ["Me gusta", "No más"]);
+  const played = [];
+  globalThis.kino.player = { queue: { list: async () => ({ upcoming: [{ queueId: "q7" }] }), playAt: async (id) => { played.push(id); } } };
   await a.p.playerSlotAction({ id: "less" });
+  assert.deepEqual(played, ["q7"]); // and on to the next one
   await a.press("page", "memory");
   has(await a.view(), "Menos de Modita Antigua", "No me pongas AMARGURA");
   const n = a.asked.length;
   await a.p.playerSlotAction({ id: "more" });
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(a.asked.length, n + 1);
+  assert.equal((await a.p.playerSlot()).items[0].label, "Guardada");
   await a.press("forget", "rule:0");
   await a.press("forgetAll");
   assert.equal(a.state().page, null);
@@ -274,6 +292,41 @@ test("playlists: made, filled from a song's options, copied from an album, and e
   await a.press("go", "album|MPREb_gtAqZBtFDvm|x");
   await a.press("copyList");
   assert.ok(JSON.parse(a.store.lists)[0].songs.length > 3);
+});
+
+test("where you were: an album and its song called the same are one, the last one, and each says what it is", async () => {
+  const a = await app();
+  await a.press("open");
+  await a.press("go", "album|MPREb_gtAqZBtFDvm|x");
+  await a.press("skip");
+  const name = a.state().detail.t;
+  await a.press("go", "artist|UC7n3gWRN0vQzgiOKc51aZ4w|KAROL G");
+  await a.press("tab", undefined, "home");
+  has(await a.view(), "Álbum", "Artista");
+  await new Promise((r) => setTimeout(r, 5));
+  a.store.recents = JSON.stringify([{ id: SONG, t: name.toLowerCase(), a: "KAROL G", i: "https://i.ytimg.com/x.jpg", at: Date.now() + 5 }]);
+  const v = await a.view();
+  assert.equal(v.split('"key":"qk').length - 1, 2 * 6); // two tiles: the song, and the artist
+  assert.equal(v.includes('"textEn":"Album"'), false);
+});
+
+test("the Home's rows: what plays in the country until it knows the person, then what is near the artists they hear", async () => {
+  const a = await app();
+  await a.press("open");
+  await a.press("skip");
+  has(await a.view(), "Lo más escuchado aquí", "Los que más suenan aquí");
+  const KAROL = "UC7n3gWRN0vQzgiOKc51aZ4w", song = { id: SONG, t: "BbY WOW", a: "KAROL G", p: KAROL, i: "https://i.ytimg.com/x.jpg", d: 200 };
+  a.store.recents = JSON.stringify([song]);
+  await a.p.playerEvent({ type: "trackChanged", track: { ref: "song:" + SONG, title: song.t, artist: song.a } });
+  for (let n = 0; n < 4; n++) await a.press("tick");
+  const v = await a.view(), page = JSON.parse(a.store.tastes)[KAROL], n = a.asked.length;
+  has(v, "Lo más escuchado de KAROL G", "Artistas para ti", page.similar[0].t, "Discos para ti", "KAROL G · " + page.albums[0].a, "Listas para ti", page.playlists[0].t);
+  for (const t of ["Lo más escuchado aquí", "Los que más suenan aquí", "Listas para cada rato", "Recién salido"]) assert.ok(!v.includes(t), t);
+  await a.press("tick");
+  assert.equal(a.asked.length, n); // a page a week
+  assert.equal((await a.press("play", "best|" + page.songs[1].id)).go.play.ref, "song:" + page.songs[1].id);
+  await a.press("forgetAll");
+  assert.equal(a.store.tastes, "{}");
 });
 
 test("the rest of the Home arrives by itself, with one new album an artist", async () => {

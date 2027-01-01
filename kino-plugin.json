@@ -1,7 +1,7 @@
 {
   "id": "bettixmusic",
   "name": "Music",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "apiVersion": 44,
   "entry": "plugin.js",
   "browser": true,
@@ -99,6 +99,6 @@
   ],
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "9e867927ec30d453cee17c4a770b9e297a452375557a8920bc74d974b127a2a5b561161e9341e316467fbb6f3e651c74aa634b948d434b81b7fe668984ed3709"
+    "value": "285d4c220c1d487b05a2b2e5535ccb38cdd641e47f39ee452863aae66535ab658586a2e3da55327e84471d46eeee2b883ee74b9c040cf46f01589100dc39a10d"
   }
 }
