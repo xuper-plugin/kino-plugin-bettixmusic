@@ -309,6 +309,10 @@ test("the icon on the Home screen: offered once on a phone, always in the settin
   const tv = await app({ tv: true });
   globalThis.kino.device = "tv";
   assert.equal((await tv.press("skip")).ui, undefined);
+  has(await tv.view(), "Emisoras", "Buscar", "Mi música");
+  assert.doesNotMatch(await tv.view(), /NavigationBar/); // its sections are at the top of the page
+  await tv.press("tab", "search");
+  has(await tv.view(), '"key":"tab-search"', "Canción, artista o álbum");
   await tv.press("page", "memory");
   assert.doesNotMatch(await tv.view(), /addShortcut/);
 });

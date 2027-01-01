@@ -8,7 +8,7 @@ import { homeNow, partLeft } from "./music.js";
 import { savedSongs } from "./offline.js";
 import { mixes, stations } from "./stations.js";
 import { ON_HOME } from "./art.js";
-import { DEEP, FAINT, FILL, GOLD, INK, LOOKS, PAPER, SOFT, big, col, dial, card, empty, failed, flow, genreGrid, iconRound, mixCard, openArg, mayPlay, openCards, pageHead, people, pic, playableCards, quick, rail, row, safeKey, section, skeleton, songCards, songList, stationHero, text, waves } from "./widgets.js";
+import { DEEP, FAINT, FILL, GOLD, INK, LOOKS, PAPER, SOFT, big, col, dial, card, empty, failed, flow, genreGrid, iconRound, mixCard, openArg, mayPlay, openCards, pageHead, people, pic, playableCards, quick, rail, row, safeKey, section, skeleton, songCards, songList, stationHero, TABS, text, tvTop, waves } from "./widgets.js";
 import { ev, label, tw } from "./words.js";
 
 const AI = "xuper-plugin/kino-plugin-claudia";
@@ -208,8 +208,7 @@ function detailView(st, c) {
   ];
 }
 
-const TABS = [["home", "home", "Emisoras", "Stations"], ["search", "search", "Buscar", "Search"], ["mine", "heart", "Mi música", "My music"]];
-// The phone's menu is drawn here, not by Kino's bar: a pill that floats over the page, the section on show open with its name. The
+// The phone's menu is drawn here, not by Kino's bar (a TV has its own, at the top of each page): a pill that floats over the page, the section on show open with its name. The
 // bottom inset counts Kino's small player too, so the pill goes up while something plays.
 const menu = (tab, under) => row("menu", [row("pill", TABS.map(([id, icon, es, en]) => id === tab
   ? row("tab-" + id, [{ type: "Icon", key: "ti-" + id, name: icon, size: 24, color: INK }, { type: "Text", key: "tt-" + id, style: "p", bold: true, maxLines: 1, color: INK, ...tw(es, en) }], { gap: 8, padding: { x: 16 }, h: 40, radius: "full", background: GOLD, onTap: ev("tab", id) })
@@ -223,10 +222,9 @@ export async function screen(ctx) {
   const inner = d || st.page || tab !== "home", waiting = (home && !st.failed && (partLeft() || unread())) || (first && (st.picked || []).some((x) => !x.seen));
   return { type: "Scaffold", immersive: true, lifecycle: { show: "shown" }, // back from the player: what was heard changes the page
     ...(waiting ? { every: { ms: 1500, event: "tick" } } : {}), ...(inner ? { onBack: "back" } : {}),
-    ...(first || !tv ? {} : { bottomNavigationBar: { type: "NavigationBar", key: "tabs", value: tab, onChanged: "tab", items: TABS.map(([key, icon, es, en]) => ({ key, icon, label: es, labelEn: en })) } }),
     body: { type: "Stack", key: "all", flex: 1, background: INK, children: [{ positioned: FILL, type: "SingleChildScrollView", key: "body-" + (first ? "first" : d ? d.type + "-" + (d.id || d.t).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) : st.page || tab), flex: 1, gap: 0, crossAxisAlignment: "stretch", background: INK, children: [
       ...playableCards(),
       ...(!tv && (st.pin || !kino.storage.get("pinAsked")) ? [pinPopup()] : []), // Kino opens only what is already drawn: it is there until it was shown
       ...(home ? home.head : []),
-      col("in", body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home && home.head.length ? 24 : 0, bottom: 48 }, ...(home && home.head.length ? {} : { margin: { top: c.top > 24 ? 48 : 24 } }) }), ...(tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }])] }, ...(first ? [firstBar(st, insets.bottom || 0, c.pad)] : tv ? [] : [menu(tab, insets.bottom || 0)])] } };
+      col("in", tv && !first && !d && !st.page && !(home && home.head.length) ? [tvTop(tab, PAPER, INK, GOLD), ...body] : body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home && home.head.length ? 24 : 0, bottom: 48 }, ...(home && home.head.length ? {} : { margin: { top: c.top > 24 ? 48 : 24 } }) }), ...(tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }])] }, ...(first ? [firstBar(st, insets.bottom || 0, c.pad)] : tv ? [] : [menu(tab, insets.bottom || 0)])] } };
 }

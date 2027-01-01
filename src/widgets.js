@@ -44,13 +44,19 @@ const round = (key, size, background, icon, color, action, words, pos) => ({ typ
   row(key + "r", [{ type: "Icon", key: key + "i", name: icon, size: size > 60 ? 32 : 24, color }], { positioned: FILL, mainAxisAlignment: "center" })] });
 export const iconRound = round;
 
+export const TABS = [["home", "home", "Emisoras", "Stations"], ["search", "search", "Buscar", "Search"], ["mine", "heart", "Mi música", "My music"]];
+/** A TV's sections, at the top of each page and gone with it on the way down: a bar always there would take a seventh of the screen. */
+export const tvTop = (tab, ink, paper, on = ink) => row("tvT", [big("brand", { text: "Music" }, 19, ink, { maxLines: 1 }), { type: "Spacer", key: "tvG", w: 16 },
+  ...TABS.map(([id, icon, es, en]) => row("tab-" + id, [{ type: "Icon", key: "ti-" + id, name: icon, size: 24, color: id === tab ? paper : ink }, { type: "Text", key: "tt-" + id, style: "p", bold: true, maxLines: 1, color: id === tab ? paper : ink, ...tw(es, en) }], { gap: 8, padding: { x: 16 }, h: 40, radius: "full", ...(id === tab ? { background: on } : {}), ...(id === tab && id !== "home" ? { autofocus: true } : {}), onTap: ev("tab", id) })),
+  { type: "Spacer", key: "tvF", flex: 1 }, round("toMemory", 40, paper + "00", "settings", ink, ev("page", "memory"), label("Ajustes", "Settings"))], { gap: 8 });
+
 /** A station, as wide as the screen. */
 export function stationHero(s, { w, tv, top, more }) {
   const look = LOOKS[s.look] || LOOKS.sun, h = tv ? 400 : 480, cx = tv ? w * 0.74 : w - 145, cy = tv ? 205 : 196 + top / 2, size = tv ? 220 : 180;
   return { type: "Stack", key: "hero", h, background: look[0], onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
     ...waves("hw", look, w, h, cx, cy, size / 2 + 20, tv ? 1.3 : 1), disc("hc", s.cover, cx, cy, size),
-    big("brand", { text: "Music" }, tv ? 17 : 19, look[3], { positioned: { left: tv ? 48 : 22, top: top + (tv ? 28 : 20) } }),
-    round("toMemory", 48, look[0] + "00", "settings", look[3], ev("page", "memory"), label("Ajustes", "Settings"), { right: tv ? 120 : 64, top: top + 6 }),
+    ...(tv ? [col("tvC", [tvTop("home", look[3], look[0])], { positioned: { left: 48, right: 48, top: 20 } })]
+      : [big("brand", { text: "Music" }, 19, look[3], { positioned: { left: 22, top: top + 20 } }), round("toMemory", 48, look[0] + "00", "settings", look[3], ev("page", "memory"), label("Ajustes", "Settings"), { right: 64, top: top + 6 })]),
     col("ht", [big("hn", tw(s.name[0], s.name[1]), tv ? 46 : 38, look[3], { maxLines: 3 }), { type: "Text", key: "hy", style: "p", maxLines: 3, color: look[3], ...tw(s.why[0], s.why[1]) },
       ...(tv ? [row("hb", [{ type: "ElevatedButton", key: "hplay", icon: "play", autofocus: true, ...label("Escuchar", "Play"), onPressed: ev("station", s.id) }, ...more], { gap: 12, padding: { top: 8 } })] : [])],
       { gap: 8, positioned: { left: tv ? 48 : 22, ...(tv ? { width: Math.round(w * 0.52) } : { right: 112 }), bottom: 24 } }),

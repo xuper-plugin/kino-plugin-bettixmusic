@@ -918,13 +918,20 @@ var round = (key, size, background, icon, color, action, words, pos) => ({ type:
   row(key + "r", [{ type: "Icon", key: key + "i", name: icon, size: size > 60 ? 32 : 24, color }], { positioned: FILL, mainAxisAlignment: "center" })
 ] });
 var iconRound = round;
+var TABS = [["home", "home", "Emisoras", "Stations"], ["search", "search", "Buscar", "Search"], ["mine", "heart", "Mi música", "My music"]];
+var tvTop = (tab, ink, paper, on = ink) => row("tvT", [
+  big("brand", { text: "Music" }, 19, ink, { maxLines: 1 }),
+  { type: "Spacer", key: "tvG", w: 16 },
+  ...TABS.map(([id, icon, es, en]) => row("tab-" + id, [{ type: "Icon", key: "ti-" + id, name: icon, size: 24, color: id === tab ? paper : ink }, { type: "Text", key: "tt-" + id, style: "p", bold: true, maxLines: 1, color: id === tab ? paper : ink, ...tw(es, en) }], { gap: 8, padding: { x: 16 }, h: 40, radius: "full", ...id === tab ? { background: on } : {}, ...id === tab && id !== "home" ? { autofocus: true } : {}, onTap: ev("tab", id) })),
+  { type: "Spacer", key: "tvF", flex: 1 },
+  round("toMemory", 40, paper + "00", "settings", ink, ev("page", "memory"), label("Ajustes", "Settings"))
+], { gap: 8 });
 function stationHero(s, { w, tv, top, more }) {
   const look = LOOKS[s.look] || LOOKS.sun, h = tv ? 400 : 480, cx = tv ? w * 0.74 : w - 145, cy = tv ? 205 : 196 + top / 2, size = tv ? 220 : 180;
   return { type: "Stack", key: "hero", h, background: look[0], onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
     ...waves("hw", look, w, h, cx, cy, size / 2 + 20, tv ? 1.3 : 1),
     disc("hc", s.cover, cx, cy, size),
-    big("brand", { text: "Music" }, tv ? 17 : 19, look[3], { positioned: { left: tv ? 48 : 22, top: top + (tv ? 28 : 20) } }),
-    round("toMemory", 48, look[0] + "00", "settings", look[3], ev("page", "memory"), label("Ajustes", "Settings"), { right: tv ? 120 : 64, top: top + 6 }),
+    ...tv ? [col("tvC", [tvTop("home", look[3], look[0])], { positioned: { left: 48, right: 48, top: 20 } })] : [big("brand", { text: "Music" }, 19, look[3], { positioned: { left: 22, top: top + 20 } }), round("toMemory", 48, look[0] + "00", "settings", look[3], ev("page", "memory"), label("Ajustes", "Settings"), { right: 64, top: top + 6 })],
     col(
       "ht",
       [
@@ -1222,7 +1229,6 @@ function detailView(st, c) {
     ...(d.similar || []).length ? [section("dSim", "Artistas similares", "Similar artists", [people("ds", d.similar)])] : []
   ];
 }
-var TABS = [["home", "home", "Emisoras", "Stations"], ["search", "search", "Buscar", "Search"], ["mine", "heart", "Mi música", "My music"]];
 var menu = (tab, under) => row("menu", [row("pill", TABS.map(([id, icon, es, en]) => id === tab ? row("tab-" + id, [{ type: "Icon", key: "ti-" + id, name: icon, size: 24, color: INK }, { type: "Text", key: "tt-" + id, style: "p", bold: true, maxLines: 1, color: INK, ...tw(es, en) }], { gap: 8, padding: { x: 16 }, h: 40, radius: "full", background: GOLD, onTap: ev("tab", id) }) : iconRound("tab-" + id, 40, SOFT + "00", icon, PAPER, ev("tab", id), label(es, en))), { gap: 12, padding: 4, radius: "full", background: "#3A2780", border: { width: 1, color: "#5B45B0" } })], { mainAxisAlignment: "center", positioned: { left: 0, right: 0, bottom: under > 80 ? under - 4 : under + 8 } });
 async function screen(ctx) {
   const st = { ...ctx && ctx.state || {} }, size = ctx && ctx.size || {}, insets = ctx && ctx.insets || {}, tv = !!ctx && ctx.device === "tv";
@@ -1241,13 +1247,12 @@ async function screen(ctx) {
     // back from the player: what was heard changes the page
     ...waiting ? { every: { ms: 1500, event: "tick" } } : {},
     ...inner ? { onBack: "back" } : {},
-    ...first || !tv ? {} : { bottomNavigationBar: { type: "NavigationBar", key: "tabs", value: tab, onChanged: "tab", items: TABS.map(([key, icon, es, en]) => ({ key, icon, label: es, labelEn: en })) } },
     body: { type: "Stack", key: "all", flex: 1, background: INK, children: [{ positioned: FILL, type: "SingleChildScrollView", key: "body-" + (first ? "first" : d ? d.type + "-" + (d.id || d.t).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) : st.page || tab), flex: 1, gap: 0, crossAxisAlignment: "stretch", background: INK, children: [
       ...playableCards(),
       ...!tv && (st.pin || !kino.storage.get("pinAsked")) ? [pinPopup()] : [],
       // Kino opens only what is already drawn: it is there until it was shown
       ...home2 ? home2.head : [],
-      col("in", body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home2 && home2.head.length ? 24 : 0, bottom: 48 }, ...home2 && home2.head.length ? {} : { margin: { top: c.top > 24 ? 48 : 24 } } }),
+      col("in", tv && !first && !d && !st.page && !(home2 && home2.head.length) ? [tvTop(tab, PAPER, INK, GOLD), ...body] : body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home2 && home2.head.length ? 24 : 0, bottom: 48 }, ...home2 && home2.head.length ? {} : { margin: { top: c.top > 24 ? 48 : 24 } } }),
       ...tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }]
     ] }, ...first ? [firstBar(st, insets.bottom || 0, c.pad)] : tv ? [] : [menu(tab, insets.bottom || 0)]] }
   };
