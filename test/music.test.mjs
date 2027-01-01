@@ -225,6 +225,12 @@ test("the AI gives names and only songs that exist are shown; a station can be k
   const v = await a.view(), mix = a.state().ask.mix;
   has(v, "Carretera de noche", "Para abrir", "algo para manejar de noche");
   assert.equal(v.includes("inventada"), false);
+  a.ctl.ai = async () => ({ ok: true, text: '{"kind":"mix","name":"Solo ella","why":"x","songs":[{"t":"Una que no existe","a":"KAROL G","w":"no va"}]}' });
+  await a.press("ask", undefined, "algo de ella");
+  assert.equal(a.state().ask.mix.songs[0].w, undefined); // a real one of hers, without the reason of the invented one
+  has(await a.view(), "Solo ella");
+  a.ctl.ai = async (q) => { seen = q; return { ok: true, text: '{"kind":"mix","name":"Carretera de noche","why":"Empieza tranquila","songs":[{"t":"BbY WOW","a":"KAROL G","w":"Para abrir"}]}' }; };
+  await a.press("ask", undefined, "algo para manejar de noche");
   assert.equal(mix.songs[0].id, SONG);
   assert.ok(mix.songs.length > 4);
   await a.press("keep");

@@ -5,7 +5,7 @@
   "apiVersion": 44,
   "entry": "plugin.js",
   "browser": true,
-  "description": "Tu propia emisora: aprende de lo que oyes, sin cuenta, y arma música a tu gusto",
+  "description": "Emisoras a tu gusto, sin cuenta: aprende de lo que oyes, te trae canciones parecidas, arma música con tus palabras y muestra la letra palabra por palabra.",
   "author": "xuper-plugin",
   "discoverable": false,
   "hosts": [
@@ -58,7 +58,7 @@
       }
     ]
   },
-  "color": "#7C3AED",
+  "color": "#FF6B3D",
   "theme": {
     "accent": "#FFC857",
     "onAccent": "#1A0D3F",
@@ -86,5 +86,19 @@
   },
   "recommends": [
     "xuper-plugin/kino-plugin-claudia"
-  ]
+  ],
+  "screenshots": [
+    "previews/1.jpg",
+    "previews/2.jpg",
+    "previews/3.jpg",
+    "previews/4.jpg",
+    "previews/5.jpg"
+  ],
+  "categories": [
+    "music"
+  ],
+  "signature": {
+    "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
+    "value": "9e867927ec30d453cee17c4a770b9e297a452375557a8920bc74d974b127a2a5b561161e9341e316467fbb6f3e651c74aa634b948d434b81b7fe668984ed3709"
+  }
 }
