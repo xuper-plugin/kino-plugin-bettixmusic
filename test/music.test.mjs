@@ -20,6 +20,7 @@ function youtube(ctl, asked) {
   return async (u, init) => {
     if (ctl.offline) throw Object.assign(new Error("no internet"), { code: "network" });
     const url = new URL(String(u));
+    if (url.host === "lrc.red") { asked.push("lrc.red"); return new Response(url.pathname.endsWith(".ttml") ? readFileSync(join(root, "test/fixtures/lrcred.ttml")) : JSON.stringify({ hits: ctl.noWords || ctl.noTimes ? [] : [{ isrc: "USUM72600001", title: "BbY WOW", artist: "KAROL G, Judeline & rusowsky", duration: 226.1 }] }), { status: 200 }); }
     if (url.host === "lrclib.net") { asked.push("lrclib"); return new Response(JSON.stringify(ctl.noTimes ? [] : fixture("lrclib")), { status: 200 }); }
     if (url.host.endsWith("googlevideo.com")) { asked.push("byte " + url.searchParams.get("itag")); const [, from, to] = /(\d+)-(\d+)/.exec(new Headers(init.headers).get("range")); return new Response(BYTES.subarray(Number(from), Number(to) + 1), { status: (ctl.cut || []).includes(Number(url.searchParams.get("itag"))) ? 403 : 206 }); }
     const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body.json, end = url.pathname.replace("/youtubei/v1/", "");
@@ -50,7 +51,7 @@ async function app(ctl = {}) {
     storage: { get: (k) => store[k] ?? null, set: (k, v) => { store[k] = v; }, remove: (k) => { delete store[k]; } },
     browser: ctl.browser,
     ai: ctl.ai && { ask: async (q) => { asked.push("ai"); return ctl.ai(q); } },
-    fetch: async (u, o) => { const r = await net(u, o), b = Buffer.from(await r.arrayBuffer()); return { status: r.status, ok: r.ok, json: () => JSON.parse(b.toString()), base64: () => b.toString("base64") }; },
+    fetch: async (u, o) => { const r = await net(u, o), b = Buffer.from(await r.arrayBuffer()); return { status: r.status, ok: r.ok, json: () => JSON.parse(b.toString()), text: () => b.toString(), base64: () => b.toString("base64") }; },
   };
   const p = await import("../plugin.js");
   let state = {};
@@ -145,9 +146,15 @@ test("a song that is not available says so and does not rest the others", async 
   await assert.rejects(() => a.p.resolve("vod:1"), /no es una canción/);
 });
 
-test("lyrics: with the time of each line; else YouTube's text; by id or by the title of a song of ours", async () => {
+test("lyrics: with the time of each word; else of each line; else YouTube's text; by id or by the title of a song of ours", async () => {
   const a = await app();
-  const w = await a.p.lyrics({ title: "BbY WOW", artist: "KAROL G", durationMs: 226000, ids: { youtube: SONG } });
+  const ask = { title: "BbY WOW", artist: "KAROL G", durationMs: 226000, ids: { youtube: SONG } }, k = await a.p.lyrics(ask);
+  assert.equal(k.label, "lrc.red");
+  assert.deepEqual(k.synced[0], { ms: 415, endMs: 1856, text: "¿Y mi baby?", words: [{ ms: 415, endMs: 696, text: "¿Y " }, { ms: 696, endMs: 979, text: "mi " }, { ms: 979, endMs: 1856, text: "baby?" }] });
+  for (const l of k.synced) { assert.equal(l.words.map((x) => x.text).join("").trim(), l.text); assert.ok(l.words.every((x, n) => !n || x.ms >= l.words[n - 1].ms)); }
+  assert.notEqual((await a.p.lyrics({ ...ask, durationMs: 240000 })).label, "lrc.red"); // another cut of the song
+  a.ctl.noWords = true;
+  const w = await a.p.lyrics(ask);
   assert.equal(w.label, "LRCLIB");
   assert.ok(w.synced.length >= 2 && w.synced[0].ms < w.synced[1].ms);
   a.ctl.noTimes = true;
@@ -230,6 +237,39 @@ test("the AI gives names and only songs that exist are shown; a station can be k
   has(await a.view(), "No me salió nada con eso");
 });
 
+test("playlists: made, filled from a song's options, copied from an album, and emptied", async () => {
+  const a = await app();
+  a.store.favs = JSON.stringify([{ id: SONG, t: "x", a: "y" }]);
+  await a.press("open");
+  const [one, two] = homeOf(a).songs;
+  await a.press("song", "home|" + one.id);
+  has(await a.view(), one.t, "Escuchar parecidas", "Ir a Ryan Castro", "Agregar a una lista");
+  await a.press("newList", undefined, "Para el viaje");
+  assert.equal(a.state().page, null);
+  await a.press("song", "home|" + two.id);
+  const id = JSON.parse(a.store.lists)[0].id;
+  assert.match((await a.press("addTo", id)).toast.text, /Agregada/);
+  await a.press("song", "home|" + two.id);
+  assert.match((await a.press("addTo", id)).toast.text, /Ya estaba/);
+  await a.press("tab", undefined, "mine");
+  has(await a.view(), "Tus listas", "Para el viaje", "2 canciones");
+  await a.press("go", "mine|" + id + "|Para el viaje");
+  has(await a.view(), one.t, two.t, "Borrar lista");
+  assert.equal((await a.press("playAll", "detail")).go.play.ref, "song:" + one.id);
+  await a.press("song", "detail|" + one.id);
+  has(await a.view(), "Quitar de «Para el viaje»");
+  await a.press("songOut");
+  assert.equal((await a.view()).includes(one.t), false);
+  await a.press("song", "detail|" + two.id);
+  assert.match((await a.press("songRadio")).go.play.ref, /^song:/);
+  await a.press("back");
+  await a.press("dropList");
+  assert.equal(JSON.parse(a.store.lists).length, 0);
+  await a.press("go", "album|MPREb_gtAqZBtFDvm|x");
+  await a.press("copyList");
+  assert.ok(JSON.parse(a.store.lists)[0].songs.length > 3);
+});
+
 test("the rest of the Home arrives by itself, with one new album an artist", async () => {
   const a = await app();
   a.store.favs = JSON.stringify([{ id: SONG, t: "x", a: "y" }]);
@@ -254,7 +294,16 @@ test("search, suggestions, and an artist, album and playlist", async () => {
   await a.press("typing", undefined, "karol");
   has(await a.view(), "karol g baby wow");
   await a.press("search", "karol g");
-  for (const k of ["all", "songs", "artists", "albums", "playlists"]) { await a.press("kind", undefined, [k]); await a.view(); }
+  let n = a.asked.length;
+  for (const k of ["songs", "artists", "albums", "playlists", "all"]) { await a.press("kind", undefined, [k]); await a.view(); }
+  assert.equal(a.asked.length, n); // all of it was brought already
+  await a.press("kind", undefined, ["albums"]);
+  n = a.asked.length;
+  await a.press("search", undefined, "karol");
+  assert.deepEqual(a.asked.slice(n), ["albums"]); // one kind, one request
+  has(await a.view(), "NO ME ARREPIENTO DE SENTIR TANTO");
+  await a.press("kind", undefined, ["all"]);
+  assert.equal(a.asked.length, n + 4);
   await a.press("go", "artist|UC7n3gWRN0vQzgiOKc51aZ4w|KAROL G");
   has(await a.view(), "Artistas similares", "Álbumes y sencillos", "Ver todas", "BbY WOW");
   await a.press("allSongs");
@@ -353,6 +402,7 @@ test("the Home and my music stay inside Kino's limits with everything full", asy
   const all = JSON.parse(some(40, { d: 200 })), now = Math.floor(Date.now() / 1000), song = Object.fromEntries(all.map((x, n) => [x.id, { ...x, a: "Artista " + (n % 8) }]));
   a.store.memory = JSON.stringify({ log: Array.from({ length: 400 }, (_, n) => [all[n % 40].id, now - n * 3000, 1]), songs: song, made: Array.from({ length: 8 }, (_, n) => ({ id: "m" + n, name: "Emisora " + n, why: "x", look: "sky", songs: all.slice(0, 24) })), rules: [], less: [], more: [], picks: [] });
   a.store.similar = JSON.stringify({ seen: {}, list: Array.from({ length: 240 }, (_, n) => ({ id: "sim" + String(n).padStart(8, "0"), t: "Parecida " + n, a: "Otro " + n, i: "https://i.ytimg.com/x.jpg", from: "Artista " + (n % 8), of: ["a"], at: now })) });
+  a.store.lists = JSON.stringify(Array.from({ length: 30 }, (_, n) => ({ id: "l" + n, t: "Lista " + n, songs: all })));
   a.store.opened = JSON.stringify(Array.from({ length: 12 }, (_, n) => ({ type: "album", id: "al" + n, t: "Álbum " + n, i: "https://i.ytimg.com/x.jpg" })));
   await a.press("tick"); await a.press("tick");
   for (const tv of [false, true]) { a.ctl.tv = tv; for (const tab of ["home", "search", "mine"]) { await a.press("tab", undefined, tab); await a.view(); } await a.press("page", "memory"); await a.view(); }

@@ -1,6 +1,6 @@
 {
   "id": "bettixmusic",
-  "name": "BettixMusic",
+  "name": "Music",
   "version": "0.5.0",
   "apiVersion": 44,
   "entry": "plugin.js",
@@ -12,7 +12,8 @@
     "music.youtube.com",
     "www.youtube.com",
     "*.googlevideo.com",
-    "lrclib.net"
+    "lrclib.net",
+    "lrc.red"
   ],
   "capabilities": [
     "search",
@@ -30,8 +31,8 @@
     "playerSlot"
   ],
   "screen": {
-    "label": "BettixMusic",
-    "labelEn": "BettixMusic",
+    "label": "Music",
+    "labelEn": "Music",
     "icon": "music",
     "menuOpens": "screen",
     "opensFrom": [

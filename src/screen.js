@@ -2,11 +2,12 @@
 // album, playlist or genre.
 import { because, similar } from "./discover.js";
 import { favArtists, favs, opened, recents } from "./library.js";
+import { listById, lists } from "./lists.js";
 import { facts, memory, plays, tally, week } from "./memory.js";
 import { homeNow, partLeft } from "./music.js";
 import { savedSongs } from "./offline.js";
 import { mixes, stations } from "./stations.js";
-import { FAINT, FILL, GOLD, INK, LOOKS, PAPER, SOFT, big, col, dial, empty, failed, genreGrid, iconRound, mixCard, openArg, mayPlay, openCards, pageHead, people, pic, playableCards, quick, rail, row, section, skeleton, songCards, songList, stationHero, text, waves } from "./widgets.js";
+import { FAINT, FILL, GOLD, INK, LOOKS, PAPER, SOFT, big, col, dial, card, empty, failed, flow, genreGrid, iconRound, mixCard, openArg, mayPlay, openCards, pageHead, people, pic, playableCards, quick, rail, row, section, skeleton, songCards, songList, stationHero, text, waves } from "./widgets.js";
 import { ev, label, tw } from "./words.js";
 
 const AI = "xuper-plugin/kino-plugin-claudia";
@@ -61,7 +62,7 @@ function homeView(st, c) {
       ...(back.length ? [section("back", "Sigue donde ibas", "Pick up where you were", [{ type: "GridView", key: "backG", columns: { compact: 2, medium: 3, expanded: 3 }, gap: 8, children: back.map(quick) }])] : []),
       ...(mine.length ? [section("mix", "Mezclas para ti", "Mixes for you", [rail("mixR", mine.map((x) => mixCard(x, "mx", ev("mix", x.id))))])] : []),
       ...why.map((x, n) => section("why" + n, "Porque oíste a " + x.artist, "Because you heard " + x.artist, [songCards(x.songs, "because:" + x.artist)])),
-      ...(moods.length ? [section("mood", "¿Cómo vienes hoy?", "How are you today?", [{ type: "Row", key: "moodR", wrap: true, gap: 16, children: moods.slice(0, 9).map((g, n) => ({ type: "Text", key: "mo" + n, style: "h3", font: quiet.test(g.t) ? "fina" : "fuerte", size: 27, maxLines: 1, color: tint[n % tint.length], text: g.t, span: "auto", onTap: ev("go", openArg("genre", g)) })) }])] : []),
+      ...(moods.length ? [section("mood", "¿Cómo vienes hoy?", "How are you today?", [flow("moodR", moods.slice(0, 9).map((g, n) => ({ ...g, n })), c.w - c.pad * 2, 26, (g) => ({ type: "Text", key: "mo" + g.n, style: "h3", font: quiet.test(g.t) ? "fina" : "fuerte", size: 26, maxLines: 1, color: tint[g.n % tint.length], text: g.t, onTap: ev("go", openArg("genre", g)) }))])] : []),
       ...((h.news || []).length ? [section("new", "Recién salido", "Just out", [openCards("nw", "album", h.news)])] : []),
       ...(w ? [weekCard(w)] : []),
       ...(h.songs.length ? [section("top", "Lo más escuchado aquí", "Most played here", [songList(h.songs.slice(0, 5), "home", true)], ["Ver las " + h.songs.length, "See all " + h.songs.length, ev("go", "top||" + h.hero.t)])] : []),
@@ -89,20 +90,21 @@ function askView(st, c) {
     songList(x.songs, "ask"), field];
 }
 
-export const KINDS = [["songs", "Canciones", "Songs"], ["artists", "Artistas", "Artists"], ["albums", "Álbumes", "Albums"], ["playlists", "Playlists", "Playlists"]];
+export const KINDS = [["songs", "Canciones", "Songs"], ["artists", "Artistas", "Artists"], ["albums", "Álbumes", "Albums"], ["playlists", "Listas", "Playlists"]];
+// What to look for, chosen before or after writing: one kind alone asks YouTube once, and fills the page.
+const kindChips = (st) => ({ type: "SingleChildScrollView", key: "kindS", direction: "horizontal", children: [{ type: "Chips", key: "kind", value: st.kind || "all", onChanged: "kind", options: [{ value: "all", label: "Todo", labelEn: "All" }, ...KINDS.map(([value, es, en]) => ({ value, label: es, labelEn: en }))] }] });
 function resultsView(st) {
   const r = st.res, pick = st.kind || "all";
   if (r.failed) return [failed()];
-  const found = KINDS.filter(([k]) => (r[k] || []).length);
-  if (!found.length) return [empty("none", "search", ["Sin resultados", "No results"], ["Prueba con otro nombre.", "Try another name."])];
-  const draw = { songs: (l) => songList(pick === "all" ? l.slice(0, 6) : l, "res"), artists: (l) => people("ra", l), albums: (l) => openCards("al", "album", l), playlists: (l) => openCards("pl", "playlist", l) };
-  return [
-    { type: "SingleChildScrollView", key: "kindS", direction: "horizontal", children: [{ type: "Chips", key: "kind", value: found.some(([k]) => k === pick) ? pick : "all", onChanged: "kind", options: [{ value: "all", label: "Todo", labelEn: "All" }, ...found.map(([k, es, en]) => ({ value: k, label: es, labelEn: en }))] }] },
-    ...found.filter(([k]) => pick === "all" || !found.some(([f]) => f === pick) || k === pick).map(([k, es, en]) => section("s-" + k, es, en, [draw[k](r[k])], k === "songs" && pick === "all" && r.songs.length > 6 ? ["Ver todas", "See all", ev("kind", "songs")] : null)),
-  ];
+  const found = KINDS.filter(([k]) => (r[k] || []).length && (pick === "all" || k === pick));
+  if (!found.length) return [empty("none", "search", ["Sin resultados", "No results"], ["Prueba con otro nombre o cambia lo que buscas.", "Try another name, or look for something else."])];
+  const grid = (key, type, list) => ({ type: "GridView", key, columns: { compact: 3, medium: 5, expanded: 6 }, gap: 12, children: list.map((x) => card(key, x, ev("go", openArg(type, x)))) });
+  const all = { songs: (l) => songList(l.slice(0, 6), "res"), artists: (l) => people("ra", l), albums: (l) => openCards("al", "album", l), playlists: (l) => openCards("pl", "playlist", l) };
+  const one = { songs: (l) => songList(l, "res"), artists: (l) => grid("ga", "artist", l), albums: (l) => grid("gl", "album", l), playlists: (l) => grid("gp", "playlist", l) };
+  return found.map(([k, es, en]) => section("s-" + k, es, en, [(pick === "all" ? all : one)[k](r[k])], pick === "all" ? ["Ver todo", "See all", ev("kind", k)] : null));
 }
 function searchView(st, c) {
-  const h = homeNow(), out = [big("st", tw("Buscar", "Search"), 34, PAPER), { type: "TextField", key: "q", kind: "search", ...label("Canción, artista o álbum", "Song, artist or album"), maxLength: 80, value: st.q || "", onChanged: "typing", onSubmitted: "search", trailingIcon: "search", ...tw("Buscar", "Search", "trailingLabel") }];
+  const h = homeNow(), out = [big("st", tw("Buscar", "Search"), 34, PAPER), { type: "TextField", key: "q", kind: "search", ...label("Canción, artista o álbum", "Song, artist or album"), maxLength: 80, value: st.q || "", onChanged: "typing", onSubmitted: "search", trailingIcon: "search", ...tw("Buscar", "Search", "trailingLabel") }, kindChips(st)];
   if ((st.sug || []).length) return [...out, col("sug", st.sug.map((t, n) => ({ type: "ListTile", key: "sg" + n, dense: true, title: t, leading: { type: "Icon", name: "search", color: "muted" }, onTap: ev("search", t) })))];
   if (st.res) return [...out, ...resultsView(st)];
   return [...out,
@@ -111,23 +113,42 @@ function searchView(st, c) {
 }
 
 function mineView(st, c) {
-  const liked = favs(), artists = favArtists().slice(0, 12), heard = recents(), saved = savedSongs(), m = memory(), w = c.w - c.pad * 2;
+  const liked = favs(), artists = favArtists().slice(0, 12), heard = recents(), saved = savedSongs(), m = memory(), mineLists = lists(), w = c.w - c.pad * 2;
   const knows = row("kn", [{ type: "Icon", key: "knI", name: "person", size: 24, color: GOLD }, col("knC", [{ type: "Text", key: "knT", style: "p", bold: true, ...tw("Lo que sé de ti", "What I know of you") }, { type: "Text", key: "knS", style: "caption", color: FAINT, ...tw("Revísalo, corrígelo o bórralo", "See it, correct it or erase it") }], { flex: 1, gap: 4 })], { gap: 12, padding: 16, radius: "large", background: SOFT, onTap: ev("page", "memory") });
-  if (!liked.length && !artists.length && !heard.length && !saved.length && !m.made.length) return [big("mt", tw("Mi música", "My music"), 34, PAPER), empty("mineNone", "heart", ["Aquí va tu música", "Your music goes here"], ["Toca el corazón de una canción para guardarla.", "Tap the heart on a song to save it."]), knows];
+  if (!liked.length && !artists.length && !heard.length && !saved.length && !m.made.length && !mineLists.length) return [big("mt", tw("Mi música", "My music"), 34, PAPER), newListField("ml"), empty("mineNone", "heart", ["Aquí va tu música", "Your music goes here"], ["Toca el corazón de una canción para guardarla.", "Tap the heart on a song to save it."]), knows];
   const look = LOOKS.gold;
   return [
     ...(liked.length ? [{ type: "Stack", key: "fav", h: 240, radius: "large", background: look[0], children: [...waves("favw", look, w, 240, w - 80, 80, 86, 0.9), pic("favI", liked[0].i, 160, { w: undefined, h: undefined, radius: "full", positioned: { left: w - 150, top: 10, width: 140, height: 140 } }),
       col("favC", [big("favT", tw("Favoritas", "Favorites"), 32, INK), { type: "Text", key: "favN", style: "caption", bold: true, color: INK, ...tw(liked.length === 1 ? "1 canción" : liked.length + " canciones", liked.length === 1 ? "1 song" : liked.length + " songs") }], { gap: 4, positioned: { left: 20, right: 96, bottom: 20 } }),
       iconRound("favP", 60, INK, "play", GOLD, ev("playAll", "favs"), label("Escuchar tus favoritas", "Play your favorites"), { right: 20, bottom: 20 })] }] : [big("mt", tw("Mi música", "My music"), 34, PAPER)]),
+    section("pls", "Tus listas", "Your playlists", [...(mineLists.length ? [rail("r-pls", mineLists.map((l) => card("my", { id: l.id, t: l.t, a: l.songs.length + (l.songs.length === 1 ? " canción" : " canciones"), i: (l.songs[0] || {}).i }, ev("go", "mine|" + l.id + "|" + l.t))))] : []), newListField("ml")]),
     ...(saved.length ? [section("sav", "Sin conexión", "Offline", [songCards(saved, "saved")], ["Borrar", "Clear", ev("clearSaved")])] : []),
     ...(m.made.length ? [section("made", "Emisoras que guardaste", "Stations you kept", m.made.map((x, n) => { mayPlay(x.songs.slice(0, 1)); const l = LOOKS[x.look] || LOOKS.sky;
       return row("md" + n, [pic("md" + n + "I", (x.songs[0] || {}).i, 48, { radius: "full", border: { width: 4, color: l[0] } }), col("md" + n + "C", [text("md" + n + "T", x.name, "p", { bold: true }), text("md" + n + "S", x.why || " ", "caption", { color: FAINT })], { flex: 1, gap: 4 }), { type: "IconButton", key: "md" + n + "X", icon: "close", ...label("Quitar " + x.name, "Remove " + x.name), onPressed: ev("unkeep", x.id) }], { gap: 12, padding: { y: 8 }, radius: "medium", onTap: ev("station", "made:" + x.id) }); }))] : []),
-    ...(liked.length ? [section("favL", "Canciones que te gustan", "Songs you like", [songList(liked.slice(0, 30), "favs")])] : []),
+    ...(liked.length ? [section("favL", "Canciones que te gustan", "Songs you like", [songList(liked.slice(0, 12), "favs")], liked.length > 12 ? ["Ver todas", "See all", ev("go", "favs||Favoritas")] : null)] : []),
     ...(artists.length ? [section("myArt", "Artistas que sigues", "Artists you follow", [people("ma", artists)])] : []),
     ...(heard.length ? [section("rec", "Escuchadas recientemente", "Recently played", [songCards(heard, "recents")], ["Borrar", "Clear", ev("clearRecents")])] : []),
     knows,
   ];
 }
+
+// What may be done with a song: the page its dots open.
+function songView(st) {
+  const x = st.song || {}, mine = lists(), here = st.songOf && listById(st.songOf), option = (key, icon, es, en, action) => ({ type: "ListTile", key, ...tw(es, en, "title"), leading: { type: "Icon", name: icon, color: GOLD }, onTap: action });
+  return [pageHead(),
+    row("sgH", [pic("sgI", x.i, 96), col("sgC", [{ type: "Text", key: "sgT", style: "h4", bold: true, maxLines: 2, text: x.t || " " }, text("sgA", x.a || " ", "p", { color: FAINT })], { flex: 1, gap: 4 })], { gap: 16 }),
+    col("sgO", [
+      option("sgF", "heart", favs().some((y) => y.id === x.id) ? "Quitar de favoritas" : "Guardar en favoritas", favs().some((y) => y.id === x.id) ? "Remove from favorites" : "Add to favorites", ev("songFav")),
+      option("sgR", "music", "Escuchar parecidas", "Play songs like it", ev("songRadio")),
+      ...(x.p ? [option("sgP", "person", "Ir a " + (x.m || x.a), "Go to " + (x.m || x.a), ev("go", "artist|" + x.p + "|" + (x.m || x.a)))] : []),
+      option("sgL", "remove", "Menos de esto", "Less of this", ev("songLess")),
+      ...(here ? [option("sgX", "delete", "Quitar de «" + here.t + "»", "Remove from «" + here.t + "»", ev("songOut"))] : []),
+    ], { gap: 4 }),
+    section("sgS", "Agregar a una lista", "Add to a playlist", [
+      ...mine.slice(0, 30).map((l, n) => ({ type: "ListTile", key: "sl" + n, title: l.t, subtitle: l.songs.length + (l.songs.length === 1 ? " canción" : " canciones"), subtitleEn: l.songs.length + (l.songs.length === 1 ? " song" : " songs"), leading: { type: "Icon", name: l.songs.some((y) => y.id === x.id) ? "check" : "add", color: GOLD }, onTap: ev("addTo", l.id) })),
+      newListField("sn")])];
+}
+const newListField = (key) => ({ type: "TextField", key, ...label("Nombre de la lista nueva", "Name of the new playlist"), maxLength: 60, value: "", onSubmitted: "newList", trailingIcon: "add", ...tw("Crear", "Create", "trailingLabel") });
 
 function memoryView(st, c) {
   const m = memory(), all = facts(m), heard = plays(m), hours = Array.from({ length: 24 }, (_, h) => heard.filter((x) => new Date(x.at * 1000).getHours() === h).length), most = Math.max(...hours), sizes = [16, 24, 32, 40, 48, 64, 80, 96];
@@ -145,16 +166,16 @@ function memoryView(st, c) {
 function detailView(st, c) {
   const d = st.detail, w = c.w - c.pad * 2;
   if (d.failed) return [pageHead(), failed()];
-  const kind = { artist: ["Artista", "Artist"], album: ["Álbum", "Album"], playlist: ["Playlist", "Playlist"], genre: ["Para este rato", "For this moment"], top: ["Lo más escuchado", "Most played"] }[d.type];
+  const kind = { artist: ["Artista", "Artist"], album: ["Álbum", "Album"], playlist: ["Playlist", "Playlist"], genre: ["Para este rato", "For this moment"], top: ["Lo más escuchado", "Most played"], mine: ["Tu lista", "Your playlist"], favs: ["Tu música", "Your music"] }[d.type];
   const look = LOOKS[["sky", "rose", "leaf", "sun"][d.t.charCodeAt(0) % 4]], liked = favArtists().some((x) => x.id === d.id);
   return [
     { type: "Stack", key: "dH", h: 240, radius: "large", background: look[0], children: [...waves("dw", look, w, 240, w - 80, 76, 82, 0.9), ...(d.i || d.songs[0] ? [pic("dI", d.i || d.songs[0].i, 160, { w: undefined, h: undefined, radius: "full", positioned: { left: w - 146, top: 10, width: 132, height: 132 } })] : []),
       iconRound("back", 48, look[0] + "00", "arrow_back", look[3], ev("back"), label("Volver", "Back"), { left: 4, top: 4 }),
       col("dC", [{ type: "Text", key: "dK", style: "caption", bold: true, color: look[3], ...tw(kind[0], kind[1]) }, big("dT", { text: d.t }, d.t.length > 22 ? 22 : 28, look[3], { maxLines: 2 }), ...(d.a ? [text("dA", d.a, "caption", { color: look[3] })] : [])], { gap: 4, positioned: { left: 20, right: 92, bottom: 18 } }),
       ...(d.songs.length ? [iconRound("dP", 60, look[3], "play", look[0], ev("playAll", "detail"), label("Escuchar", "Play"), { right: 20, bottom: 18 })] : [])] },
-    { type: "Row", key: "dB", gap: 8, children: [...(d.songs.length ? [{ type: "Button", variant: "secondary", key: "dS", icon: "sync", ...label("Aleatorio", "Shuffle"), onPressed: ev("shuffle", "detail") }] : []), ...(d.type === "artist" ? [{ type: "Button", variant: "secondary", key: "dF", icon: liked ? "check" : "heart", ...(liked ? label("Lo sigues", "Following") : label("Seguir", "Follow")), onPressed: ev("favArtist") }] : [])] },
+    { type: "Row", key: "dB", gap: 8, children: [...(d.songs.length ? [{ type: "Button", variant: "secondary", key: "dS", icon: "sync", ...label("Aleatorio", "Shuffle"), onPressed: ev("shuffle", "detail") }] : []), ...(d.type === "artist" ? [{ type: "Button", variant: "secondary", key: "dF", icon: liked ? "check" : "heart", ...(liked ? label("Lo sigues", "Following") : label("Seguir", "Follow")), onPressed: ev("favArtist") }] : []), ...(d.type === "playlist" || d.type === "album" ? [{ type: "Button", variant: "secondary", key: "dC2", icon: "add", ...label("Copiar a mis listas", "Copy to my playlists"), onPressed: ev("copyList") }] : []), ...(d.type === "mine" ? [{ type: "Button", variant: "secondary", key: "dD", icon: "delete", ...label("Borrar lista", "Delete playlist"), confirm: "¿Borrar «" + d.t + "»?", confirmEn: "Delete «" + d.t + "»?", onPressed: ev("dropList") }] : [])] },
     ...(d.songs.length ? [section("dSongs", d.type === "artist" ? "Canciones populares" : "Canciones", d.type === "artist" ? "Popular songs" : "Songs", [songList(d.songs, "detail", d.type === "top")], d.type === "artist" && d.more && !d.all ? ["Ver todas", "See all", ev("allSongs")] : null)]
-      : (d.playlists || []).length ? [] : [empty("dNone", "music", ["No hay canciones aquí", "No songs here"], ["Vuelve más tarde.", "Check back later."])]),
+      : (d.playlists || []).length ? [] : [empty("dNone", "music", ["No hay canciones aquí", "No songs here"], d.type === "mine" ? ["Toca los tres puntos de una canción para agregarla.", "Tap the three dots of a song to add it."] : ["Vuelve más tarde.", "Check back later."])]),
     ...((d.albums || []).length ? [section("dAlb", "Álbumes y sencillos", "Albums and singles", [openCards("da", "album", d.albums)])] : []),
     ...((d.playlists || []).length ? [section("dPl", "Playlists", "Playlists", [openCards("dp", "playlist", d.playlists)])] : []),
     ...((d.similar || []).length ? [section("dSim", "Artistas similares", "Similar artists", [people("ds", d.similar)])] : []),
@@ -168,15 +189,16 @@ const menu = (tab, under) => row("menu", [row("pill", TABS.map(([id, icon, es, e
   ? row("tab-" + id, [{ type: "Icon", key: "ti-" + id, name: icon, size: 24, color: INK }, { type: "Text", key: "tt-" + id, style: "p", bold: true, maxLines: 1, color: INK, ...tw(es, en) }], { gap: 8, padding: { x: 16 }, h: 40, radius: "full", background: GOLD, onTap: ev("tab", id) })
   : iconRound("tab-" + id, 40, SOFT + "00", icon, PAPER, ev("tab", id), label(es, en))), { gap: 12, padding: 4, radius: "full", background: "#3A2780", border: { width: 1, color: "#5B45B0" } })], { mainAxisAlignment: "center", positioned: { left: 0, right: 0, bottom: under > 80 ? under - 4 : under + 8 } });
 export async function screen(ctx) {
-  const st = (ctx && ctx.state) || {}, size = (ctx && ctx.size) || {}, insets = (ctx && ctx.insets) || {}, tv = !!ctx && ctx.device === "tv";
+  const st = { ...((ctx && ctx.state) || {}) }, size = (ctx && ctx.size) || {}, insets = (ctx && ctx.insets) || {}, tv = !!ctx && ctx.device === "tv";
   const c = { tv, w: size.width || (tv ? 960 : 390), top: insets.top || 0, pad: tv ? 48 : 16, claudia: !!(ctx && ctx.installed && ctx.installed[AI]) };
-  const tab = st.tab || "home", d = st.detail, first = !d && !st.page && tab === "home" && isNew() && !st.skipped, home = !d && !st.page && !first && tab === "home" ? homeView(st, c) : null;
-  const body = first ? firstView(st) : home ? home.body : d ? detailView(st, c) : st.page === "ask" ? askView(st, c) : st.page === "memory" ? memoryView(st, c) : tab === "search" ? searchView(st, c) : mineView(st, c);
+  if (st.detail && st.detail.type === "mine") { const l = listById(st.detail.id); st.detail = l ? { ...st.detail, t: l.t, songs: l.songs.slice(0, 50) } : null; } // it may have changed since it was opened
+  const tab = st.tab || "home", d = st.page === "song" ? null : st.detail, first = !d && !st.page && tab === "home" && isNew() && !st.skipped, home = !d && !st.page && !first && tab === "home" ? homeView(st, c) : null;
+  const body = first ? firstView(st) : home ? home.body : d ? detailView(st, c) : st.page === "ask" ? askView(st, c) : st.page === "memory" ? memoryView(st, c) : st.page === "song" ? songView(st) : tab === "search" ? searchView(st, c) : mineView(st, c);
   const inner = d || st.page || tab !== "home", waiting = home && !st.failed && partLeft();
   return { type: "Scaffold", immersive: true, ...(waiting ? { every: { ms: 1500, event: "tick" } } : {}), ...(inner ? { onBack: "back" } : {}),
     ...(first || !tv ? {} : { bottomNavigationBar: { type: "NavigationBar", key: "tabs", value: tab, onChanged: "tab", items: TABS.map(([key, icon, es, en]) => ({ key, icon, label: es, labelEn: en })) } }),
     body: { type: "Stack", key: "all", flex: 1, background: INK, children: [{ positioned: FILL, type: "SingleChildScrollView", key: "body-" + (first ? "first" : d ? d.type + "-" + (d.id || d.t).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) : st.page || tab), flex: 1, gap: 0, crossAxisAlignment: "stretch", background: INK, children: [
       ...playableCards(),
       ...(home ? home.head : []),
-      col("in", body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home && home.head.length ? 24 : 0, bottom: 48 }, ...(home && home.head.length ? {} : { margin: { top: c.top > 40 ? 48 : c.top > 24 ? 32 : 24 } }) }), ...(first || tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }])] }, ...(first || tv ? [] : [menu(tab, insets.bottom || 0)])] } };
+      col("in", body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home && home.head.length ? 24 : 0, bottom: 48 }, ...(home && home.head.length ? {} : { margin: { top: c.top > 24 ? 48 : 24 } }) }), ...(first || tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }])] }, ...(first || tv ? [] : [menu(tab, insets.bottom || 0)])] } };
 }

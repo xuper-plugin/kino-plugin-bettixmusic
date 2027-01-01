@@ -49,7 +49,7 @@ export function stationHero(s, { w, tv, top, more }) {
   const look = LOOKS[s.look] || LOOKS.sun, h = tv ? 400 : 480, cx = tv ? w * 0.74 : w - 145, cy = tv ? 205 : 196 + top / 2, size = tv ? 220 : 180;
   return { type: "Stack", key: "hero", h, background: look[0], onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
     ...waves("hw", look, w, h, cx, cy, size / 2 + 20, tv ? 1.3 : 1), disc("hc", s.cover, cx, cy, size),
-    big("brand", { text: "BettixMusic" }, tv ? 17 : 19, look[3], { positioned: { left: tv ? 48 : 22, top: top + (tv ? 28 : 20) } }),
+    big("brand", { text: "Music" }, tv ? 17 : 19, look[3], { positioned: { left: tv ? 48 : 22, top: top + (tv ? 28 : 20) } }),
     round("toMemory", 48, look[0] + "00", "person", look[3], ev("page", "memory"), label("Lo que sé de ti", "What I know of you"), { right: tv ? 120 : 64, top: top + 6 }),
     col("ht", [big("hn", tw(s.name[0], s.name[1]), tv ? 46 : 38, look[3], { maxLines: 3 }), { type: "Text", key: "hy", style: "p", maxLines: 3, color: look[3], ...tw(s.why[0], s.why[1]) },
       ...(tv ? [row("hb", [{ type: "ElevatedButton", key: "hplay", icon: "play", autofocus: true, ...label("Escuchar", "Play"), onPressed: ev("station", s.id) }, ...more], { gap: 12, padding: { top: 8 } })] : [])],
@@ -93,19 +93,27 @@ export function songRow(x, list, liked, rank) {
     pic(k + "I", x.i, 48),
     col(k + "C", [text(k + "N", x.t, "p", { bold: true }), ...(x.w || x.a ? [text(k + "A", x.w || x.a, "caption", { color: FAINT })] : [])], { flex: 1, gap: 4 }),
     { type: "IconButton", key: k + "F", icon: "heart", color: on ? "primary" : "muted", ...(on ? label("Quitar de favoritas", "Remove from favorites") : label("Guardar en favoritas", "Add to favorites")), onPressed: ev("fav", list + "|" + x.id) },
-  ], { gap: 12, padding: { x: 4, y: 8 }, radius: "medium", onTap: ev("play", list + "|" + x.id) });
+    { type: "IconButton", key: k + "M", icon: "more_vert", color: "muted", ...label("Opciones de " + x.t, "Options of " + x.t), onPressed: ev("song", list + "|" + x.id) },
+  ], { gap: 8, padding: { x: 4, y: 8 }, radius: "medium", onTap: ev("play", list + "|" + x.id), onLongPress: ev("song", list + "|" + x.id) });
 }
 export function songList(songs, list, ranked) {
   const liked = new Set(favs().map((x) => x.id));
   return { type: "GridView", key: "g-" + safeKey(list), columns: { compact: 1, medium: 2, expanded: 2 }, gap: 4, children: mayPlay(songs.slice(0, MAX_ROWS)).map((x, i) => songRow(x, list, liked, ranked ? i + 1 : 0)) };
 }
-export function card(prefix, x, onTap) {
+export function card(prefix, x, onTap, onLongPress) {
   const k = safeKey(prefix + "-" + x.id);
-  return col(k, [pic(k + "I", x.i, 120), text(k + "N", x.t, "p", { bold: true }), ...(x.a ? [text(k + "A", x.a, "caption", { color: FAINT })] : [])], { w: 120, gap: 4, radius: "medium", onTap });
+  return col(k, [pic(k + "I", x.i, 120), text(k + "N", x.t, "p", { bold: true }), ...(x.a ? [text(k + "A", x.a, "caption", { color: FAINT })] : [])], { w: 120, gap: 4, radius: "medium", onTap, ...(onLongPress ? { onLongPress } : {}) });
 }
-export const songCards = (songs, list) => rail("r-" + safeKey(list), mayPlay(songs.slice(0, 10)).map((x) => card(list, x, ev("play", list + "|" + x.id))));
+export const songCards = (songs, list) => rail("r-" + safeKey(list), mayPlay(songs.slice(0, 10)).map((x) => card(list, x, ev("play", list + "|" + x.id), ev("song", list + "|" + x.id))));
 export const openCards = (key, type, list) => rail("r-" + key, list.map((x) => card(key, x, ev("go", openArg(type, x)))));
 export const people = (key, list) => rail("r-" + key, list.map((x, n) => { const k = key + n; return col(k, [pic(k + "I", x.i, 96, { radius: "full" }), text(k + "N", x.t, "caption", { bold: true, textAlign: "center", maxLines: 2 })], { w: 96, gap: 8, crossAxisAlignment: "center", onTap: ev("go", openArg("artist", x)) }); }));
+/** Words that flow in lines of a page [w] wide, as their letters let them: the moods. */
+export function flow(key, words, w, size, draw) {
+  const lines = [[]];
+  let left = w;
+  for (const x of words) { const need = x.t.length * size * 0.72 + 20; if (need > left && lines[lines.length - 1].length) { lines.push([]); left = w; } lines[lines.length - 1].push(x); left -= need; }
+  return col(key, lines.map((line, n) => row(key + n, line.map(draw), { gap: 16 })), { gap: 8 });
+}
 /** A small way back in: its picture and its name. */
 export const quick = (x, n) => (x.type || mayPlay([x])) && row("qk" + n, [pic("qk" + n + "I", x.i, 48, { radius: "none" }), text("qk" + n + "T", x.t, "caption", { bold: true, maxLines: 2, flex: 1 })], { gap: 8, h: 48, radius: "medium", background: SOFT, onTap: x.type ? ev("go", openArg(x.type, x)) : ev("play", "recents|" + x.id) });
 

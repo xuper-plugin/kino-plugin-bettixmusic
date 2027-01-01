@@ -1,4 +1,4 @@
-// BettixMusic: what Kino calls. The music comes from YouTube Music as a guest: no account, no keys.
+// Music: what Kino calls. The music comes from YouTube Music as a guest: no account, no keys.
 import { fromBrowser, streamOf } from "./audio.js";
 import { explore } from "./discover.js";
 import { artistOf, memory, remember, starts } from "./memory.js";
@@ -13,7 +13,7 @@ export { readSaved as read };
 
 export async function home() {
   const items = (await homeData()).songs.map(itemOf);
-  return items.length ? [{ id: "trending", title: "BettixMusic — Tendencias", items }] : [];
+  return items.length ? [{ id: "trending", title: "Music: lo más escuchado", items }] : [];
 }
 
 export async function search(query) {

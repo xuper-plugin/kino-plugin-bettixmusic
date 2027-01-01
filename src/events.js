@@ -2,8 +2,9 @@
 import { fromWords, teach } from "./ai.js";
 import { plant, similar } from "./discover.js";
 import { favArtists, favs, known, putFirst, recents, shuffled, startPlay, toggle, write } from "./library.js";
+import { addTo, dropList, listById, newList, takeFrom } from "./lists.js";
 import { artistOf, forget, forgetAll, plays, remember, tally } from "./memory.js";
-import { MAX_ROWS, album, artist, bringPart, genre, homeData, homeNow, listOf, playlist, searchIn, suggestions } from "./music.js";
+import { MAX_ROWS, album, artist, bringPart, genre, homeData, homeNow, listOf, playlist, related, searchIn, suggestions } from "./music.js";
 import { clearSaved, savedSongs } from "./offline.js";
 import { KINDS } from "./screen.js";
 import { mixes, stationOf, stations } from "./stations.js";
@@ -18,7 +19,7 @@ async function loadHome(force) {
 }
 
 async function loadDetail(type, id, name) {
-  const page = { top: async () => ({ songs: (await homeData()).songs }), genre, playlist, album, artist }[type], found = await page(id);
+  const page = { favs: async () => ({ songs: favs().slice(0, MAX_ROWS) }), mine: async () => ({ songs: (listById(id) || { songs: [] }).songs.slice(0, MAX_ROWS) }), top: async () => ({ songs: (await homeData()).songs }), genre, playlist, album, artist }[type], found = await page(id);
   return { type, id, ...found, t: found.t || name };
 }
 async function open(st, arg) {
@@ -26,17 +27,18 @@ async function open(st, arg) {
   const cur = st.detail, trail = cur && !cur.failed ? [...(st.trail || []), [cur.type, cur.id, cur.t].join("|")].slice(-10) : st.trail || [];
   try {
     const detail = await loadDetail(type, id, name);
-    if (type !== "genre" && type !== "top") putFirst("opened", { type, id, t: detail.t, i: detail.i || "" }, 12);
-    return { state: { detail, trail } };
+    if (type !== "genre" && type !== "top" && type !== "mine" && type !== "favs") putFirst("opened", { type, id, t: detail.t, i: detail.i || "" }, 12);
+    return { state: { page: null, detail, trail } };
   } catch (e) { return gone(e, { detail: { type, id, t: name, failed: true, songs: [] }, trail }); }
 }
 
-async function search(st, q) {
-  if (!q) return { state: { q: "", res: null, sug: null } };
-  const all = await Promise.allSettled(KINDS.map(([k]) => searchIn(k, q)));
-  if (all.every((x) => x.status === "rejected")) return gone(all[0].reason, { tab: "search", page: null, detail: null, q, inputs: { q }, sug: null, res: { failed: true } });
-  const [songs, artists, albums, playlists] = all.map((x) => (x.status === "fulfilled" ? x.value : []));
-  return { state: { tab: "search", page: null, detail: null, trail: [], q, inputs: { q }, sug: null, kind: "all", res: { songs: songs.slice(0, MAX_ROWS), artists, albums, playlists } } };
+// [kind]: one of KINDS, or "all". What was found before for the same words stays.
+async function search(st, q, kind = st.kind || "all") {
+  if (!q) return { state: { q: "", res: null, sug: null, kind } };
+  const same = st.q === q && st.res && !st.res.failed ? st.res : {}, need = KINDS.map(([k]) => k).filter((k) => (kind === "all" || k === kind) && !same[k]);
+  const all = await Promise.allSettled(need.map((k) => searchIn(k, q))), on = { tab: "search", page: null, detail: null, trail: [], q, inputs: { q }, sug: null, kind };
+  if (need.length && all.every((x) => x.status === "rejected")) return gone(all[0].reason, { ...on, res: { failed: true } });
+  return { state: { ...on, res: { ...same, ...Object.fromEntries(need.map((k, n) => [k, all[n].status === "fulfilled" ? all[n].value.slice(0, MAX_ROWS) : []])) } } };
 }
 
 // «+Más movida» changes the station on screen; anything else asks for a new one.
@@ -80,9 +82,26 @@ export async function screenEvent(e) {
       return st.tab === "search" && st.q ? search(st, st.q) : loadHome(true);
     }
     case "tab": return { state: { tab: val || "home", page: null, detail: null, trail: [] } };
+    case "song": {
+      const x = listNamed(st, list).find((y) => y.id === id) || known(id);
+      return x ? { state: { page: "song", song: x, songOf: list === "detail" && st.detail && st.detail.type === "mine" ? st.detail.id : null } } : null;
+    }
+    case "songFav": return st.song ? { state: { page: null }, toast: toggle("favs", st.song, 200) ? tw("Guardada en favoritas.", "Added to favorites.") : tw("Quitada de favoritas.", "Removed from favorites.") } : null;
+    case "songLess": if (!st.song) return null; remember((m) => { m.less = [...new Set([...m.less, st.song.id])].slice(-80); }); return { state: { page: null }, toast: tw("Anotado: menos de esto.", "Noted: less of this.") };
+    case "songOut": takeFrom(st.songOf, st.song.id); return { state: { page: null }, toast: tw("Quitada de la lista.", "Removed from the playlist.") };
+    case "songRadio": try { return startPlay([st.song, ...(await related(st.song.id)).filter((x) => x.id !== st.song.id)]); } catch (x) { return { ...gone(x, {}), toast: tw("No se pudo ahora. Prueba en un momento.", "Not now. Try in a moment.") }; }
+    case "addTo": { const l = listById(val); return l && st.song ? { state: { page: null }, toast: addTo(val, st.song) ? tw("Agregada a «" + l.t + "».", "Added to «" + l.t + "».") : tw("Ya estaba en «" + l.t + "».", "Already in «" + l.t + "».") } : null; }
+    case "newList": {
+      if (!val) return null;
+      const withSong = st.page === "song" && st.song, l = newList(val, withSong ? [st.song] : []);
+      return { state: { page: null, inputs: { sn: "", ml: "" }, drawn: Date.now() }, toast: withSong ? tw("Creada «" + l.t + "» con esta canción.", "Created «" + l.t + "» with this song.") : tw("Creada «" + l.t + "».", "Created «" + l.t + "».") };
+    }
+    case "copyList": { const d = st.detail; if (!d || !d.songs.length) return null; newList(d.t, d.songs); return { toast: tw("Copiada a tus listas.", "Copied to your playlists.") }; }
+    case "dropList": dropList(st.detail.id); return { state: { detail: null, trail: [] }, toast: tw("Lista borrada.", "Playlist deleted.") };
     case "page": return { state: { page: val, ask: null, detail: null, trail: [] } };
     case "back": {
       const trail = [...(st.trail || [])], last = trail.pop();
+      if (st.page === "song") return { state: { page: null } };
       if (st.detail && last) { const r = await open({ ...st, detail: null, trail }, last); return { state: { ...r.state, trail } }; }
       if (st.detail) return { state: { detail: null, trail: [] } };
       return { state: st.page ? { page: null, ask: null } : { tab: "home" } };
@@ -100,7 +119,7 @@ export async function screenEvent(e) {
     case "teach": if (val.length < 4) return null; await teach(val); return { state: { drawn: Date.now(), inputs: { tq: "" } }, toast: tw("Anotado.", "Noted.") };
     case "forget": forget(val); return again();
     case "forgetAll": forgetAll(); return { state: { page: null, at: null, drawn: Date.now() }, toast: tw("Borrado. Empezamos de cero.", "Erased. We start over.") };
-    case "kind": return { state: { kind: val || "all" } };
+    case "kind": return st.q ? search(st, st.q, val || "all") : { state: { kind: val || "all" } };
     case "typing":
       if (val.length < 3) return { state: { sug: null } };
       try { return { state: { sug: await suggestions(val) } }; } catch (x) { return gone(x, { sug: null }); }

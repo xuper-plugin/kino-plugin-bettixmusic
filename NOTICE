@@ -1,7 +1,9 @@
-Kino plugin: BettixMusic
+Kino plugin: Music (kino-plugin-bettixmusic)
 Copyright 2026-2027 xuper-plugin
 
 How it asks YouTube Music and reads its answers (src/youtube.js, src/audio.js) is based on kino-plugin-ytmusic by JuandreXter
-(https://github.com/JuandreXter/kino-plugin-ytmusic), Apache License 2.0, and its lyrics on kino-plugin-lyrics-ytmusic by kinotvapp.
+(https://github.com/JuandreXter/kino-plugin-ytmusic), Apache License 2.0, and its
+lyrics (src/lyrics.js) on kino-plugin-lyrics-ytmusic and kino-plugin-lyrics-lrclib by kinotvapp, and on JuanLyrics
+(https://github.com/JuandreXter/kino-plugin-betterlyrics) by JuanDEVYT, MIT License. The letter is Anybody (fonts/OFL.txt).
 
 Licensed under the Apache License, Version 2.0. See the LICENSE file.
