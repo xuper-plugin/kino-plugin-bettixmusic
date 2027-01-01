@@ -1,7 +1,7 @@
 // The pieces the screens are drawn with: the colours of the stations, the waves that come out of a cover, rows and cards.
 import { MARKS } from "./art.js";
 import { favs } from "./library.js";
-import { MAX_ROWS } from "./music.js";
+import { MAX_ROWS, itemOf } from "./music.js";
 import { ev, label, tw } from "./words.js";
 
 export const INK = "#1A0D3F", DEEP = "#120829", SOFT = "#2C1B63", PAPER = "#F6F1FF", FAINT = "#BBAEE6", GOLD = "#FFC857";
@@ -13,6 +13,16 @@ export const LOOKS = {
 export const FILL = { top: 0, left: 0, right: 0, bottom: 0 };
 export const safeKey = (v) => String(v).replace(/[^A-Za-z0-9_-]/g, "_");
 export const openArg = (type, x) => type + "|" + x.id + "|" + x.t;
+
+// Kino's player takes the cover and the artist of a song from a title card of the screen that plays it, and these rows are drawn by hand: every
+// song that a press here may start goes in one hidden row of cards too.
+let playable = [];
+export const mayPlay = (songs) => { playable.push(...songs); return songs; };
+export function playableCards() {
+  const items = [...new Map(playable.map((x) => [x.id, itemOf(x)])).values()].slice(0, 60);
+  playable = [];
+  return items.length ? [{ type: "titleGrid", key: "playable", hidden: true, items }] : [];
+}
 
 export const text = (key, value, style, extra) => ({ type: "Text", key, style, maxLines: 1, text: value, ...extra });
 export const col = (key, children, extra) => ({ type: "Column", key, crossAxisAlignment: "stretch", children, ...extra });
@@ -40,7 +50,7 @@ export function stationHero(s, { w, tv, top, more }) {
   return { type: "Stack", key: "hero", h, background: look[0], onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
     ...waves("hw", look, w, h, cx, cy, size / 2 + 20, tv ? 1.3 : 1), disc("hc", s.cover, cx, cy, size),
     big("brand", { text: "BettixMusic" }, tv ? 17 : 19, look[3], { positioned: { left: tv ? 48 : 22, top: top + (tv ? 28 : 20) } }),
-    { type: "IconButton", key: "toMemory", icon: "person", color: look[3], ...label("Lo que sé de ti", "What I know of you"), onPressed: ev("page", "memory"), positioned: { right: tv ? 120 : 64, top: top + 4, width: 48, height: 48 } },
+    round("toMemory", 48, look[0] + "00", "person", look[3], ev("page", "memory"), label("Lo que sé de ti", "What I know of you"), { right: tv ? 120 : 64, top: top + 6 }),
     col("ht", [big("hn", tw(s.name[0], s.name[1]), tv ? 46 : 38, look[3], { maxLines: 3 }), { type: "Text", key: "hy", style: "p", maxLines: 3, color: look[3], ...tw(s.why[0], s.why[1]) },
       ...(tv ? [row("hb", [{ type: "ElevatedButton", key: "hplay", icon: "play", autofocus: true, ...label("Escuchar", "Play"), onPressed: ev("station", s.id) }, ...more], { gap: 12, padding: { top: 8 } })] : [])],
       { gap: 8, positioned: { left: tv ? 48 : 22, ...(tv ? { width: Math.round(w * 0.52) } : { right: 112 }), bottom: 24 } }),
@@ -51,7 +61,7 @@ export function stationHero(s, { w, tv, top, more }) {
 export function dial(all, at, { w, tv }) {
   const name = (s, n, on) => s ? { type: "Stack", key: "dl" + n, flex: 1, h: 64, ...(on ? {} : { onTap: ev("tune", s.id) }), children: [{ type: "Text", key: "dt" + n, style: "p", maxLines: 2, textAlign: "center", bold: on, color: on ? "#FFFFFF" : FAINT, ...tw(s.name[0], s.name[1]), positioned: { left: 4, right: 4, top: 14 } }] } : { type: "Spacer", key: "dl" + n, flex: 1 };
   return { type: "Stack", key: "dial", h: 96, background: DEEP, onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
-    { type: "Image", key: "marks", url: MARKS, fit: "cover", alt: "", positioned: { left: 0, right: 0, bottom: 0, height: 16 } },
+    { type: "Image", key: "marks", url: MARKS, fit: "width", aspect: "5:1", alt: "", positioned: { left: 0, right: 0, bottom: 0 } },
     row("dn", [name(all[at - 1], 0), name(all[at], 1, true), name(all[at + 1], 2)], { positioned: { left: 0, right: 0, top: 0, height: 64 } }),
     { type: "Column", key: "needle", background: GOLD, radius: "small", children: [{ type: "Spacer", key: "needleS" }], positioned: { left: Math.round(w / 2) - 2, bottom: 0, width: 4, height: 34 } }] };
 }
@@ -59,6 +69,7 @@ export function dial(all, at, { w, tv }) {
 /** A card with its own colours, a cover with waves and what it is. */
 export function mixCard(x, prefix, action) {
   const k = prefix + "-" + safeKey(x.id), look = LOOKS[x.look] || LOOKS.leaf;
+  mayPlay(x.songs.slice(0, 1));
   return { type: "Stack", key: k, w: 240, h: 320, radius: "large", background: look[0], onTap: action, children: [...waves(k + "w", look, 240, 320, 170, 70, 76, 0.6), disc(k + "c", x.cover, 170, 70, 124),
     col(k + "t", [big(k + "n", tw(x.name[0], x.name[1]), 24, look[3], { maxLines: 3 }), { type: "Text", key: k + "y", style: "caption", maxLines: 2, color: look[3], ...tw(x.why[0], x.why[1]) }], { gap: 8, positioned: { left: 16, right: 16, bottom: 16 } })] };
 }
@@ -86,17 +97,17 @@ export function songRow(x, list, liked, rank) {
 }
 export function songList(songs, list, ranked) {
   const liked = new Set(favs().map((x) => x.id));
-  return { type: "GridView", key: "g-" + safeKey(list), columns: { compact: 1, medium: 2, expanded: 2 }, gap: 4, children: songs.slice(0, MAX_ROWS).map((x, i) => songRow(x, list, liked, ranked ? i + 1 : 0)) };
+  return { type: "GridView", key: "g-" + safeKey(list), columns: { compact: 1, medium: 2, expanded: 2 }, gap: 4, children: mayPlay(songs.slice(0, MAX_ROWS)).map((x, i) => songRow(x, list, liked, ranked ? i + 1 : 0)) };
 }
 export function card(prefix, x, onTap) {
   const k = safeKey(prefix + "-" + x.id);
   return col(k, [pic(k + "I", x.i, 120), text(k + "N", x.t, "p", { bold: true }), ...(x.a ? [text(k + "A", x.a, "caption", { color: FAINT })] : [])], { w: 120, gap: 4, radius: "medium", onTap });
 }
-export const songCards = (songs, list) => rail("r-" + safeKey(list), songs.slice(0, 10).map((x) => card(list, x, ev("play", list + "|" + x.id))));
+export const songCards = (songs, list) => rail("r-" + safeKey(list), mayPlay(songs.slice(0, 10)).map((x) => card(list, x, ev("play", list + "|" + x.id))));
 export const openCards = (key, type, list) => rail("r-" + key, list.map((x) => card(key, x, ev("go", openArg(type, x)))));
 export const people = (key, list) => rail("r-" + key, list.map((x, n) => { const k = key + n; return col(k, [pic(k + "I", x.i, 96, { radius: "full" }), text(k + "N", x.t, "caption", { bold: true, textAlign: "center", maxLines: 2 })], { w: 96, gap: 8, crossAxisAlignment: "center", onTap: ev("go", openArg("artist", x)) }); }));
 /** A small way back in: its picture and its name. */
-export const quick = (x, n) => row("qk" + n, [pic("qk" + n + "I", x.i, 48, { radius: "none" }), text("qk" + n + "T", x.t, "caption", { bold: true, maxLines: 2, flex: 1 })], { gap: 8, h: 48, radius: "medium", background: SOFT, onTap: x.type ? ev("go", openArg(x.type, x)) : ev("play", "recents|" + x.id) });
+export const quick = (x, n) => (x.type || mayPlay([x])) && row("qk" + n, [pic("qk" + n + "I", x.i, 48, { radius: "none" }), text("qk" + n + "T", x.t, "caption", { bold: true, maxLines: 2, flex: 1 })], { gap: 8, h: 48, radius: "medium", background: SOFT, onTap: x.type ? ev("go", openArg(x.type, x)) : ev("play", "recents|" + x.id) });
 
 export const failed = () => ({ type: "MaterialBanner", key: "fail", role: "error", ...tw("No se pudo cargar. Revisa tu conexión.", "Could not load. Check your connection."), action: { ...tw("Reintentar", "Retry", "label"), onTap: ev("retry") } });
 export const empty = (key, icon, title, body) => ({ type: "emptyState", key, icon, ...tw(title[0], title[1], "title"), ...tw(body[0], body[1]) });

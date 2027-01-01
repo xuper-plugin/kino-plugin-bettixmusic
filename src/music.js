@@ -43,7 +43,8 @@ async function charts() {
   return { songs, artists: cardsOf(only(data, "artist"), 10), lists: cardsOf(lists, 6), hero: { t: "Top " + songs.length, s: list ? list.t : "", i: songs[0] ? songs[0].i : "" } };
 }
 
-const kept = () => { try { const k = JSON.parse(kino.storage.get("home") || "null"); return k && k.home && k.lang === kino.lang ? k : null; } catch (e) { return null; } };
+const SHAPE = 2; // of what is kept: another one is asked again
+const kept = () => { try { const k = JSON.parse(kino.storage.get("home") || "null"); return k && k.home && k.v === SHAPE && k.lang === kino.lang ? k : null; } catch (e) { return null; } };
 
 /** What is kept of the Home, whatever its age: { songs, artists, genres, lists, hero, news?, genre? }, or null. */
 export const homeNow = () => { const k = kept(); return k ? { ...k.home, ...k.more } : null; };
@@ -56,7 +57,7 @@ export async function homeData(force) {
     const [top, genres] = await Promise.all([charts(), genresOf()]);
     if (!top.songs.length && !genres.length) throw kino.error("unavailable", "empty home");
     const home = { ...top, genres };
-    kino.storage.set("home", JSON.stringify({ at: Date.now(), lang: kino.lang, home, more: {} }));
+    kino.storage.set("home", JSON.stringify({ v: SHAPE, at: Date.now(), lang: kino.lang, home, more: {} }));
     return home;
   } catch (e) {
     if (!old) throw e;
@@ -73,9 +74,9 @@ export async function genre(id) {
 
 // New albums: YouTube's page comes flooded by a few unknown names, so one an artist, those [known] first.
 async function newAlbums(known) {
-  const all = only(await yt("browse", { browseId: "FEmusic_new_releases_albums" }), "album"), by = new Map();
-  for (const x of all) { const who = x.a.split(" · ")[0]; if (who && !by.has(who)) by.set(who, x); }
-  const own = new Set(known.map((x) => x.toLowerCase())), rank2 = ([who]) => (own.has(who.toLowerCase()) ? 0 : 1);
+  const all = only(await yt("browse", { browseId: "FEmusic_new_releases_albums" }), "album"), by = new Map(), times = new Map(), nameOf = (x) => x.a.split(" · ")[0];
+  for (const x of all) { const who = nameOf(x); times.set(who, (times.get(who) || 0) + 1); if (who && !by.has(who)) by.set(who, x); }
+  const own = new Set(known.map((x) => x.toLowerCase())), rank2 = ([who]) => (own.has(who.toLowerCase()) ? 0 : times.get(who) > 3 ? 2 : 1);
   return cardsOf([...by.entries()].sort((a, b) => rank2(a) - rank2(b)).map((x) => x[1]), 10);
 }
 

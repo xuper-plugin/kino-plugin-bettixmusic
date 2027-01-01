@@ -6,14 +6,14 @@ import { facts, memory, plays, tally, week } from "./memory.js";
 import { homeNow, partLeft } from "./music.js";
 import { savedSongs } from "./offline.js";
 import { mixes, stations } from "./stations.js";
-import { DEEP, FAINT, GOLD, INK, LOOKS, PAPER, SOFT, big, col, dial, empty, failed, genreGrid, iconRound, mixCard, openArg, openCards, pageHead, people, pic, quick, rail, row, section, skeleton, songCards, songList, stationHero, text, waves } from "./widgets.js";
+import { FAINT, FILL, GOLD, INK, LOOKS, PAPER, SOFT, big, col, dial, empty, failed, genreGrid, iconRound, mixCard, openArg, mayPlay, openCards, pageHead, people, pic, playableCards, quick, rail, row, section, skeleton, songCards, songList, stationHero, text, waves } from "./widgets.js";
 import { ev, label, tw } from "./words.js";
 
 const AI = "xuper-plugin/kino-plugin-claudia";
 // The AI is named only when it is the one that answers.
 const aiWords = (c) => c.claudia ? ["Pídele música a ClaudIA", "Ask ClaudIA for music"] : ["Pide música con tus palabras", "Ask for music in your words"];
 const ASKS = [["Para manejar de noche", "For driving at night"], ["Algo que no conozca", "Something I do not know"], ["Para cocinar en familia", "For cooking with the family"], ["Viejitas pero buenas", "Oldies but goodies"]];
-const pill = (key, es, en, action) => ({ type: "Button", variant: "secondary", key, ...label(es, en), onPressed: action, background: SOFT });
+const pill = (key, es, en, action) => row(key, [{ type: "Text", key: key + "t", style: "caption", bold: true, maxLines: 1, color: PAPER, ...tw(es, en) }], { padding: { x: 16, y: 12 }, radius: "full", background: SOFT, onTap: action });
 
 /** Whether this is a person it knows nothing of yet: the first screen asks for a few artists. */
 export const isNew = (m = memory()) => !m.log.length && !m.picks.length && !m.made.length && !favs().length && !recents().length;
@@ -47,6 +47,7 @@ function homeView(st, c) {
   if (st.failed && !h) return { head: [], body: [failed()] };
   if (!h) return { head: [], body: skeleton() };
   const m = memory(), all = stations(), at = Math.max(0, all.findIndex((s) => s.id === st.at)), heard = plays(m), tops = tally(heard).map((x) => x[0]);
+  mayPlay(all.map((s) => s.songs[0]));
   const back = [...new Map([...opened(), ...[...new Map(recents().map((x) => [x.id, x])).values()]].map((x) => [x.id, x])).values()].slice(0, 6);
   const mine = mixes(), why = because(tops.slice(0, 8), m).slice(0, 2), w = week(m), moods = h.genres.filter((g) => g.mood), kinds = h.genres.filter((g) => !g.mood), lists = (h.genre && h.genre.playlists.length ? h.genre.playlists : h.lists) || [];
   const askMore = [{ type: "Button", variant: "secondary", key: "hask", icon: "magic", ...label(...aiWords(c)), onPressed: ev("page", "ask") }];
@@ -73,15 +74,15 @@ function homeView(st, c) {
 
 function askView(st, c) {
   const a = st.ask || {}, x = a.mix, look = LOOKS[(x && x.look) || "sky"], saved = x && memory().made.some((y) => y.id === x.id);
-  const field = { type: "TextField", key: "aq", kind: "search", ...label("¿Qué quieres oír?", "What do you want to hear?"), maxLength: 200, value: "", onSubmitted: ev("ask", undefined, { timeoutMs: 30000 }), trailingIcon: "arrow_forward" };
-  const mine = a.words ? [{ type: "Row", key: "aw", mainAxisAlignment: "end", children: [{ type: "Text", key: "awT", style: "p", bold: true, color: INK, background: GOLD, text: a.words, padding: 16, radius: "large", maxWidthFraction: 0.8 }] }] : [];
+  const field = { type: "TextField", key: "aq", kind: "search", ...label("¿Qué quieres oír?", "What do you want to hear?"), maxLength: 200, value: "", onSubmitted: ev("ask", undefined, { timeoutMs: 30000 }), trailingIcon: "arrow_forward", ...tw("Pedir", "Ask", "trailingLabel") };
+  const mine = a.words ? [{ type: "Row", key: "aw", mainAxisAlignment: "end", children: [col("awB", [{ type: "Text", key: "awT", style: "p", bold: true, color: INK, text: a.words }], { background: GOLD, padding: { x: 16, y: 12 }, radius: "large", maxWidthFraction: 0.8 })] }] : [];
   if (a.failed) return [pageHead(...aiWords(c)), ...mine, { type: "Text", key: "af", style: "p", ...tw("No me salió nada con eso. Prueba con otras palabras, o en un minuto.", "Nothing came out of that. Try other words, or in a minute.") }, field];
   if (!x) return [pageHead(...aiWords(c)), { type: "Text", key: "ah", style: "p", color: FAINT, ...tw("Dime un momento, un ánimo o un pedazo de la letra. Solo le cuento a la IA los artistas que más oyes y lo que no quieres.", "Tell me a moment, a mood or a piece of the lyrics. I only tell the AI the artists you hear most and what you do not want.") }, field, ...ASKS.map(([es, en], n) => pill("as" + n, es, en, ev("ask", es, { timeoutMs: 30000 })))];
   if (x.kind === "song") return [pageHead("¿Es alguna de estas?", "Is it one of these?", 28), ...mine, songList(x.songs, "ask"), field];
   const w = c.w - c.pad * 2;
   return [pageHead(), ...mine,
     { type: "Stack", key: "ac", h: 240, radius: "large", background: look[0], children: [...waves("acw", look, w, 240, w - 70, 66, 68, 0.8), pic("acI", x.songs[0].i, 120, { w: undefined, h: undefined, radius: "full", positioned: { left: w - 126, top: 10, width: 112, height: 112 } }),
-      col("act", [big("acn", { text: x.name }, 28, look[3], { maxLines: 2 }), { type: "Text", key: "acy", style: "caption", maxLines: 2, color: look[3], text: x.why || x.songs.length + " canciones" }], { gap: 8, positioned: { left: 20, right: 96, bottom: 20 } }),
+      col("act", [big("acn", { text: x.name }, x.name.length > 20 ? 22 : 28, look[3], { maxLines: 3 }), { type: "Text", key: "acy", style: "caption", maxLines: 2, color: look[3], text: x.why || x.songs.length + " canciones" }], { gap: 8, positioned: { left: 20, right: 96, bottom: 20 } }),
       iconRound("acp", 60, look[3], "play", look[0], ev("playAll", "ask"), label("Escuchar", "Play"), { right: 20, bottom: 20 })] },
     { type: "Row", key: "ab", gap: 8, children: [{ type: "ElevatedButton", key: "abS", icon: saved ? "check" : "bookmark", enabled: !saved, ...(saved ? label("Guardada", "Saved") : label("Guardar como emisora", "Keep as a station")), onPressed: ev("keep") }] },
     rail("am", [["Más viejita", "Older"], ["Más movida", "Livelier"], ["Más tranquila", "Calmer"], ["Menos conocida", "Less known"]].map(([es, en], n) => pill("am" + n, es, en, ev("ask", "+" + es, { timeoutMs: 30000 }))), 8),
@@ -101,7 +102,7 @@ function resultsView(st) {
   ];
 }
 function searchView(st, c) {
-  const h = homeNow(), out = [big("st", tw("Buscar", "Search"), 34, PAPER), { type: "TextField", key: "q", kind: "search", ...label("Canción, artista o álbum", "Song, artist or album"), maxLength: 80, value: st.q || "", onChanged: "typing", onSubmitted: "search", trailingIcon: "search" }];
+  const h = homeNow(), out = [big("st", tw("Buscar", "Search"), 34, PAPER), { type: "TextField", key: "q", kind: "search", ...label("Canción, artista o álbum", "Song, artist or album"), maxLength: 80, value: st.q || "", onChanged: "typing", onSubmitted: "search", trailingIcon: "search", ...tw("Buscar", "Search", "trailingLabel") }];
   if ((st.sug || []).length) return [...out, col("sug", st.sug.map((t, n) => ({ type: "ListTile", key: "sg" + n, dense: true, title: t, leading: { type: "Icon", name: "search", color: "muted" }, onTap: ev("search", t) })))];
   if (st.res) return [...out, ...resultsView(st)];
   return [...out,
@@ -119,7 +120,7 @@ function mineView(st, c) {
       col("favC", [big("favT", tw("Favoritas", "Favorites"), 32, INK), { type: "Text", key: "favN", style: "caption", bold: true, color: INK, ...tw(liked.length === 1 ? "1 canción" : liked.length + " canciones", liked.length === 1 ? "1 song" : liked.length + " songs") }], { gap: 4, positioned: { left: 20, right: 96, bottom: 20 } }),
       iconRound("favP", 60, INK, "play", GOLD, ev("playAll", "favs"), label("Escuchar tus favoritas", "Play your favorites"), { right: 20, bottom: 20 })] }] : [big("mt", tw("Mi música", "My music"), 34, PAPER)]),
     ...(saved.length ? [section("sav", "Sin conexión", "Offline", [songCards(saved, "saved")], ["Borrar", "Clear", ev("clearSaved")])] : []),
-    ...(m.made.length ? [section("made", "Emisoras que guardaste", "Stations you kept", m.made.map((x, n) => { const l = LOOKS[x.look] || LOOKS.sky;
+    ...(m.made.length ? [section("made", "Emisoras que guardaste", "Stations you kept", m.made.map((x, n) => { mayPlay(x.songs.slice(0, 1)); const l = LOOKS[x.look] || LOOKS.sky;
       return row("md" + n, [pic("md" + n + "I", (x.songs[0] || {}).i, 48, { radius: "full", border: { width: 4, color: l[0] } }), col("md" + n + "C", [text("md" + n + "T", x.name, "p", { bold: true }), text("md" + n + "S", x.why || " ", "caption", { color: FAINT })], { flex: 1, gap: 4 }), { type: "IconButton", key: "md" + n + "X", icon: "close", ...label("Quitar " + x.name, "Remove " + x.name), onPressed: ev("unkeep", x.id) }], { gap: 12, padding: { y: 8 }, radius: "medium", onTap: ev("station", "made:" + x.id) }); }))] : []),
     ...(liked.length ? [section("favL", "Canciones que te gustan", "Songs you like", [songList(liked.slice(0, 30), "favs")])] : []),
     ...(artists.length ? [section("myArt", "Artistas que sigues", "Artists you follow", [people("ma", artists)])] : []),
@@ -136,7 +137,7 @@ function memoryView(st, c) {
     ...(heard.length >= 5 ? [section("mh", "A qué horas oyes música", "When you hear music", [{ type: "Row", key: "mhR", crossAxisAlignment: "end", gap: 4, children: hours.map((n, h) => ({ type: "Column", key: "h" + h, flex: 1, h: n ? sizes[Math.round((n / most) * 7)] : 16, radius: "small", background: n ? partColor(h) : SOFT, children: [{ type: "Spacer", key: "hx" + h }] })) }, { type: "Row", key: "mhL", mainAxisAlignment: "spaceBetween", children: ["0:00", "6:00", "12:00", "18:00", "23:00"].map((t, n) => text("hl" + n, t, "caption", { color: FAINT })) }])] : []),
     section("mf", "Lo que aprendí", "What I learned", all.length ? all.map((f, n) => row("mf" + n, [col("mfc" + n, [{ type: "Text", key: "mft" + n, style: "p", bold: true, maxLines: 2, ...tw(f.es, f.en) }, { type: "Text", key: "mfw" + n, style: "caption", color: FAINT, ...tw(f.why[0], f.why[1]) }], { flex: 1, gap: 4 }), { type: "IconButton", key: "mfx" + n, icon: "close", ...label("Olvidar: " + f.es, "Forget: " + f.en), onPressed: ev("forget", f.key) }], { gap: 8, padding: { y: 8 } }))
       : [{ type: "Text", key: "mfn", style: "p", color: FAINT, ...tw("Todavía nada. Escucha unas canciones y vuelve.", "Nothing yet. Hear a few songs and come back.") }]),
-    section("mt2", "Enséñame algo", "Teach me something", [{ type: "TextField", key: "tq", ...label("No me pongas canciones en vivo", "Do not play live versions"), maxLength: 120, value: "", onSubmitted: ev("teach", undefined, { timeoutMs: 28000 }), trailingIcon: "add" }]),
+    section("mt2", "Enséñame algo", "Teach me something", [{ type: "TextField", key: "tq", ...label("No me pongas canciones en vivo", "Do not play live versions"), maxLength: 120, value: "", onSubmitted: ev("teach", undefined, { timeoutMs: 28000 }), trailingIcon: "add", ...tw("Enseñar", "Teach", "trailingLabel") }]),
     { type: "TextButton", key: "mz", ...label("Borrar todo lo que sé", "Erase all I know"), confirm: "¿Borrar todo lo que aprendí de ti? Tus favoritas se quedan.", confirmEn: "Erase all I learned of you? Your favorites stay.", onPressed: ev("forgetAll") },
   ];
 }
@@ -148,7 +149,7 @@ function detailView(st, c) {
   const look = LOOKS[["sky", "rose", "leaf", "sun"][d.t.charCodeAt(0) % 4]], liked = favArtists().some((x) => x.id === d.id);
   return [
     { type: "Stack", key: "dH", h: 240, radius: "large", background: look[0], children: [...waves("dw", look, w, 240, w - 80, 76, 82, 0.9), ...(d.i || d.songs[0] ? [pic("dI", d.i || d.songs[0].i, 160, { w: undefined, h: undefined, radius: "full", positioned: { left: w - 146, top: 10, width: 132, height: 132 } })] : []),
-      { type: "IconButton", key: "back", icon: "arrow_back", color: look[3], ...label("Volver", "Back"), onPressed: ev("back"), positioned: { left: 4, top: 4, width: 48, height: 48 } },
+      iconRound("back", 48, look[0] + "00", "arrow_back", look[3], ev("back"), label("Volver", "Back"), { left: 4, top: 4 }),
       col("dC", [{ type: "Text", key: "dK", style: "caption", bold: true, color: look[3], ...tw(kind[0], kind[1]) }, big("dT", { text: d.t }, d.t.length > 22 ? 22 : 28, look[3], { maxLines: 2 }), ...(d.a ? [text("dA", d.a, "caption", { color: look[3] })] : [])], { gap: 4, positioned: { left: 20, right: 92, bottom: 18 } }),
       ...(d.songs.length ? [iconRound("dP", 60, look[3], "play", look[0], ev("playAll", "detail"), label("Escuchar", "Play"), { right: 20, bottom: 18 })] : [])] },
     { type: "Row", key: "dB", gap: 8, children: [...(d.songs.length ? [{ type: "Button", variant: "secondary", key: "dS", icon: "sync", ...label("Aleatorio", "Shuffle"), onPressed: ev("shuffle", "detail") }] : []), ...(d.type === "artist" ? [{ type: "Button", variant: "secondary", key: "dF", icon: liked ? "check" : "heart", ...(liked ? label("Lo sigues", "Following") : label("Seguir", "Follow")), onPressed: ev("favArtist") }] : [])] },
@@ -160,16 +161,22 @@ function detailView(st, c) {
   ];
 }
 
+const TABS = [["home", "home", "Emisoras", "Stations"], ["search", "search", "Buscar", "Search"], ["mine", "heart", "Mi música", "My music"]];
+// The phone's menu is drawn here, not by Kino's bar: a pill that floats over the page, the section on show open with its name. The
+// bottom inset counts Kino's small player too, so the pill goes up while something plays.
+const menu = (tab, under) => row("menu", [row("pill", TABS.map(([id, icon, es, en]) => id === tab
+  ? row("tab-" + id, [{ type: "Icon", key: "ti-" + id, name: icon, size: 24, color: INK }, { type: "Text", key: "tt-" + id, style: "p", bold: true, maxLines: 1, color: INK, ...tw(es, en) }], { gap: 8, padding: { x: 16 }, h: 40, radius: "full", background: GOLD, onTap: ev("tab", id) })
+  : iconRound("tab-" + id, 40, SOFT + "00", icon, PAPER, ev("tab", id), label(es, en))), { gap: 12, padding: 4, radius: "full", background: "#3A2780", border: { width: 1, color: "#5B45B0" } })], { mainAxisAlignment: "center", positioned: { left: 0, right: 0, bottom: under > 80 ? under - 4 : under + 8 } });
 export async function screen(ctx) {
   const st = (ctx && ctx.state) || {}, size = (ctx && ctx.size) || {}, insets = (ctx && ctx.insets) || {}, tv = !!ctx && ctx.device === "tv";
   const c = { tv, w: size.width || (tv ? 960 : 390), top: insets.top || 0, pad: tv ? 48 : 16, claudia: !!(ctx && ctx.installed && ctx.installed[AI]) };
   const tab = st.tab || "home", d = st.detail, first = !d && !st.page && tab === "home" && isNew() && !st.skipped, home = !d && !st.page && !first && tab === "home" ? homeView(st, c) : null;
   const body = first ? firstView(st) : home ? home.body : d ? detailView(st, c) : st.page === "ask" ? askView(st, c) : st.page === "memory" ? memoryView(st, c) : tab === "search" ? searchView(st, c) : mineView(st, c);
   const inner = d || st.page || tab !== "home", waiting = home && !st.failed && partLeft();
-  return { type: "Scaffold", immersive: true, background: INK, ...(waiting ? { every: { ms: 1500, event: "tick" } } : {}), ...(inner ? { onBack: "back" } : {}),
-    ...(first ? {} : { bottomNavigationBar: { type: "NavigationBar", key: "tabs", value: tab, onChanged: "tab", background: DEEP, items: [
-      { key: "home", icon: "home", label: "Emisoras", labelEn: "Stations" }, { key: "search", icon: "search", label: "Buscar", labelEn: "Search" }, { key: "mine", icon: "heart", label: "Mi música", labelEn: "My music" }] } }),
-    body: { type: "SingleChildScrollView", key: "body-" + (first ? "first" : d ? d.type + "-" + (d.id || d.t).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) : st.page || tab), flex: 1, gap: 0, crossAxisAlignment: "stretch", background: INK, children: [
+  return { type: "Scaffold", immersive: true, ...(waiting ? { every: { ms: 1500, event: "tick" } } : {}), ...(inner ? { onBack: "back" } : {}),
+    ...(first || !tv ? {} : { bottomNavigationBar: { type: "NavigationBar", key: "tabs", value: tab, onChanged: "tab", items: TABS.map(([key, icon, es, en]) => ({ key, icon, label: es, labelEn: en })) } }),
+    body: { type: "Stack", key: "all", flex: 1, background: INK, children: [{ positioned: FILL, type: "SingleChildScrollView", key: "body-" + (first ? "first" : d ? d.type + "-" + (d.id || d.t).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) : st.page || tab), flex: 1, gap: 0, crossAxisAlignment: "stretch", background: INK, children: [
+      ...playableCards(),
       ...(home ? home.head : []),
-      col("in", body, { gap: 32, padding: { x: c.pad, top: home && home.head.length ? 24 : 0, bottom: 32 }, ...(home && home.head.length ? {} : { margin: { top: c.top > 40 ? 48 : c.top > 24 ? 32 : 24 } }) })] } };
+      col("in", body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home && home.head.length ? 24 : 0, bottom: 48 }, ...(home && home.head.length ? {} : { margin: { top: c.top > 40 ? 48 : c.top > 24 ? 32 : 24 } }) }), ...(first || tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }])] }, ...(first || tv ? [] : [menu(tab, insets.bottom || 0)])] } };
 }

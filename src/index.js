@@ -81,7 +81,7 @@ export async function playerEvent(event) {
 // «Más así» and «Menos así», in the player.
 export async function playerSlot() {
   const es = !/^en/i.test(String(kino.lang || ""));
-  return { items: [{ id: "more", icon: "add", label: es ? "Más así" : "More like it" }, { id: "less", icon: "remove", label: es ? "Menos así" : "Less like it" }] };
+  return { items: [{ id: "more", icon: "add", label: es ? "Más" : "More" }, { id: "less", icon: "remove", label: es ? "Menos" : "Less" }] };
 }
 export async function playerSlotAction(event) {
   const m = memory(), last = m.log[m.log.length - 1], song = last && { ...m.songs[last[0]], id: last[0] };

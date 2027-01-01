@@ -288,10 +288,11 @@ async function charts() {
   const songs = list2 ? songsIn(mainList(await yt("browse", { browseId: list2.id }))).slice(0, MAX_ROWS) : [];
   return { songs, artists: cardsOf(only(data, "artist"), 10), lists: cardsOf(lists, 6), hero: { t: "Top " + songs.length, s: list2 ? list2.t : "", i: songs[0] ? songs[0].i : "" } };
 }
+var SHAPE = 2;
 var kept = () => {
   try {
     const k = JSON.parse(kino.storage.get("home") || "null");
-    return k && k.home && k.lang === kino.lang ? k : null;
+    return k && k.home && k.v === SHAPE && k.lang === kino.lang ? k : null;
   } catch (e) {
     return null;
   }
@@ -307,7 +308,7 @@ async function homeData(force) {
     const [top, genres] = await Promise.all([charts(), genresOf()]);
     if (!top.songs.length && !genres.length) throw kino.error("unavailable", "empty home");
     const home2 = { ...top, genres };
-    kino.storage.set("home", JSON.stringify({ at: Date.now(), lang: kino.lang, home: home2, more: {} }));
+    kino.storage.set("home", JSON.stringify({ v: SHAPE, at: Date.now(), lang: kino.lang, home: home2, more: {} }));
     return home2;
   } catch (e) {
     if (!old) throw e;
@@ -320,12 +321,13 @@ async function genre(id) {
   return { songs: songsIn(data).slice(0, MAX_ROWS), playlists: cardsOf(only(data, "playlist"), 20) };
 }
 async function newAlbums(known2) {
-  const all = only(await yt("browse", { browseId: "FEmusic_new_releases_albums" }), "album"), by = /* @__PURE__ */ new Map();
+  const all = only(await yt("browse", { browseId: "FEmusic_new_releases_albums" }), "album"), by = /* @__PURE__ */ new Map(), times = /* @__PURE__ */ new Map(), nameOf = (x) => x.a.split(" · ")[0];
   for (const x of all) {
-    const who = x.a.split(" · ")[0];
+    const who = nameOf(x);
+    times.set(who, (times.get(who) || 0) + 1);
     if (who && !by.has(who)) by.set(who, x);
   }
-  const own = new Set(known2.map((x) => x.toLowerCase())), rank2 = ([who]) => own.has(who.toLowerCase()) ? 0 : 1;
+  const own = new Set(known2.map((x) => x.toLowerCase())), rank2 = ([who]) => own.has(who.toLowerCase()) ? 0 : times.get(who) > 3 ? 2 : 1;
   return cardsOf([...by.entries()].sort((a, b) => rank2(a) - rank2(b)).map((x) => x[1]), 10);
 }
 var partLeft = () => {
@@ -765,7 +767,7 @@ function mixes() {
 var stationOf = (id) => stations().find((x) => x.id === id);
 
 // src/art.js
-var MARKS = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABQoAAAASCAMAAAAkPhM7AAAABlBMVEUAAAB6ZrgKHKPWAAAAAnRSTlMA/1uRIrUAAABaSURBVHja7dShEQAACAOxdv+lsdwxAsFFPqJpsw8R8SG9AxHROxAR9SMi6kdE1I+IqB8RUT8ion5ERP2IiPoREfUjIupHRNSPiGgKERFNISKiKURENIWIiIcDrtUMGQYBMoMAAAAASUVORK5CYII=";
+var MARKS = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZUAAAAQCAMAAADpjxLWAAAABlBMVEUAAAB6ZrgKHKPWAAAAAnRSTlMA/1uRIrUAAAA2SURBVHja7dGhAQAACAJB2H9pqyMQzvYRL23+yYX0DiqSChVJhYqkIu2nIqlQkVSoSCrS/uU8A9UDYamUW4IAAAAASUVORK5CYII=";
 
 // src/widgets.js
 var INK = "#1A0D3F";
@@ -785,6 +787,16 @@ var LOOKS = {
 var FILL = { top: 0, left: 0, right: 0, bottom: 0 };
 var safeKey = (v) => String(v).replace(/[^A-Za-z0-9_-]/g, "_");
 var openArg = (type, x) => type + "|" + x.id + "|" + x.t;
+var playable = [];
+var mayPlay = (songs) => {
+  playable.push(...songs);
+  return songs;
+};
+function playableCards() {
+  const items = [...new Map(playable.map((x) => [x.id, itemOf(x)])).values()].slice(0, 60);
+  playable = [];
+  return items.length ? [{ type: "titleGrid", key: "playable", hidden: true, items }] : [];
+}
 var text = (key, value, style, extra) => ({ type: "Text", key, style, maxLines: 1, text: value, ...extra });
 var col = (key, children, extra) => ({ type: "Column", key, crossAxisAlignment: "stretch", children, ...extra });
 var row = (key, children, extra) => ({ type: "Row", key, crossAxisAlignment: "center", children, ...extra });
@@ -807,7 +819,7 @@ function stationHero(s, { w, tv, top, more }) {
     ...waves("hw", look, w, h, cx, cy, size / 2 + 20, tv ? 1.3 : 1),
     disc("hc", s.cover, cx, cy, size),
     big("brand", { text: "BettixMusic" }, tv ? 17 : 19, look[3], { positioned: { left: tv ? 48 : 22, top: top + (tv ? 28 : 20) } }),
-    { type: "IconButton", key: "toMemory", icon: "person", color: look[3], ...label("Lo que sé de ti", "What I know of you"), onPressed: ev("page", "memory"), positioned: { right: tv ? 120 : 64, top: top + 4, width: 48, height: 48 } },
+    round("toMemory", 48, look[0] + "00", "person", look[3], ev("page", "memory"), label("Lo que sé de ti", "What I know of you"), { right: tv ? 120 : 64, top: top + 6 }),
     col(
       "ht",
       [
@@ -823,13 +835,14 @@ function stationHero(s, { w, tv, top, more }) {
 function dial(all, at, { w, tv }) {
   const name = (s, n, on) => s ? { type: "Stack", key: "dl" + n, flex: 1, h: 64, ...on ? {} : { onTap: ev("tune", s.id) }, children: [{ type: "Text", key: "dt" + n, style: "p", maxLines: 2, textAlign: "center", bold: on, color: on ? "#FFFFFF" : FAINT, ...tw(s.name[0], s.name[1]), positioned: { left: 4, right: 4, top: 14 } }] } : { type: "Spacer", key: "dl" + n, flex: 1 };
   return { type: "Stack", key: "dial", h: 96, background: DEEP, onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
-    { type: "Image", key: "marks", url: MARKS, fit: "cover", alt: "", positioned: { left: 0, right: 0, bottom: 0, height: 16 } },
+    { type: "Image", key: "marks", url: MARKS, fit: "width", aspect: "5:1", alt: "", positioned: { left: 0, right: 0, bottom: 0 } },
     row("dn", [name(all[at - 1], 0), name(all[at], 1, true), name(all[at + 1], 2)], { positioned: { left: 0, right: 0, top: 0, height: 64 } }),
     { type: "Column", key: "needle", background: GOLD, radius: "small", children: [{ type: "Spacer", key: "needleS" }], positioned: { left: Math.round(w / 2) - 2, bottom: 0, width: 4, height: 34 } }
   ] };
 }
 function mixCard(x, prefix, action) {
   const k = prefix + "-" + safeKey(x.id), look = LOOKS[x.look] || LOOKS.leaf;
+  mayPlay(x.songs.slice(0, 1));
   return { type: "Stack", key: k, w: 240, h: 320, radius: "large", background: look[0], onTap: action, children: [
     ...waves(k + "w", look, 240, 320, 170, 70, 76, 0.6),
     disc(k + "c", x.cover, 170, 70, 124),
@@ -858,19 +871,19 @@ function songRow(x, list2, liked, rank2) {
 }
 function songList(songs, list2, ranked) {
   const liked = new Set(favs().map((x) => x.id));
-  return { type: "GridView", key: "g-" + safeKey(list2), columns: { compact: 1, medium: 2, expanded: 2 }, gap: 4, children: songs.slice(0, MAX_ROWS).map((x, i) => songRow(x, list2, liked, ranked ? i + 1 : 0)) };
+  return { type: "GridView", key: "g-" + safeKey(list2), columns: { compact: 1, medium: 2, expanded: 2 }, gap: 4, children: mayPlay(songs.slice(0, MAX_ROWS)).map((x, i) => songRow(x, list2, liked, ranked ? i + 1 : 0)) };
 }
 function card(prefix, x, onTap) {
   const k = safeKey(prefix + "-" + x.id);
   return col(k, [pic(k + "I", x.i, 120), text(k + "N", x.t, "p", { bold: true }), ...x.a ? [text(k + "A", x.a, "caption", { color: FAINT })] : []], { w: 120, gap: 4, radius: "medium", onTap });
 }
-var songCards = (songs, list2) => rail("r-" + safeKey(list2), songs.slice(0, 10).map((x) => card(list2, x, ev("play", list2 + "|" + x.id))));
+var songCards = (songs, list2) => rail("r-" + safeKey(list2), mayPlay(songs.slice(0, 10)).map((x) => card(list2, x, ev("play", list2 + "|" + x.id))));
 var openCards = (key, type, list2) => rail("r-" + key, list2.map((x) => card(key, x, ev("go", openArg(type, x)))));
 var people = (key, list2) => rail("r-" + key, list2.map((x, n) => {
   const k = key + n;
   return col(k, [pic(k + "I", x.i, 96, { radius: "full" }), text(k + "N", x.t, "caption", { bold: true, textAlign: "center", maxLines: 2 })], { w: 96, gap: 8, crossAxisAlignment: "center", onTap: ev("go", openArg("artist", x)) });
 }));
-var quick = (x, n) => row("qk" + n, [pic("qk" + n + "I", x.i, 48, { radius: "none" }), text("qk" + n + "T", x.t, "caption", { bold: true, maxLines: 2, flex: 1 })], { gap: 8, h: 48, radius: "medium", background: SOFT, onTap: x.type ? ev("go", openArg(x.type, x)) : ev("play", "recents|" + x.id) });
+var quick = (x, n) => (x.type || mayPlay([x])) && row("qk" + n, [pic("qk" + n + "I", x.i, 48, { radius: "none" }), text("qk" + n + "T", x.t, "caption", { bold: true, maxLines: 2, flex: 1 })], { gap: 8, h: 48, radius: "medium", background: SOFT, onTap: x.type ? ev("go", openArg(x.type, x)) : ev("play", "recents|" + x.id) });
 var failed = () => ({ type: "MaterialBanner", key: "fail", role: "error", ...tw("No se pudo cargar. Revisa tu conexión.", "Could not load. Check your connection."), action: { ...tw("Reintentar", "Retry", "label"), onTap: ev("retry") } });
 var empty = (key, icon, title, body) => ({ type: "emptyState", key, icon, ...tw(title[0], title[1], "title"), ...tw(body[0], body[1]) });
 var skeleton = () => [{ type: "Skeleton", key: "sk0", shape: "block", h: 240 }, ...[1, 2, 3, 4].map((i) => ({ type: "Skeleton", key: "sk" + i, shape: "block", h: 64 }))];
@@ -880,7 +893,7 @@ var pageHead = (es, en, size = 32) => col("ph", [{ type: "Row", key: "phr", chil
 var AI = "xuper-plugin/kino-plugin-claudia";
 var aiWords = (c) => c.claudia ? ["Pídele música a ClaudIA", "Ask ClaudIA for music"] : ["Pide música con tus palabras", "Ask for music in your words"];
 var ASKS = [["Para manejar de noche", "For driving at night"], ["Algo que no conozca", "Something I do not know"], ["Para cocinar en familia", "For cooking with the family"], ["Viejitas pero buenas", "Oldies but goodies"]];
-var pill = (key, es, en, action) => ({ type: "Button", variant: "secondary", key, ...label(es, en), onPressed: action, background: SOFT });
+var pill = (key, es, en, action) => row(key, [{ type: "Text", key: key + "t", style: "caption", bold: true, maxLines: 1, color: PAPER, ...tw(es, en) }], { padding: { x: 16, y: 12 }, radius: "full", background: SOFT, onTap: action });
 var isNew = (m = memory()) => !m.log.length && !m.picks.length && !m.made.length && !favs().length && !recents().length;
 function firstView(st) {
   const h = homeNow(), on = st.picked || [], left = Math.max(0, 3 - on.length);
@@ -911,6 +924,7 @@ function homeView(st, c) {
   if (st.failed && !h) return { head: [], body: [failed()] };
   if (!h) return { head: [], body: skeleton() };
   const m = memory(), all = stations(), at = Math.max(0, all.findIndex((s) => s.id === st.at)), heard = plays(m), tops2 = tally(heard).map((x) => x[0]);
+  mayPlay(all.map((s) => s.songs[0]));
   const back = [...new Map([...opened(), ...[...new Map(recents().map((x) => [x.id, x])).values()]].map((x) => [x.id, x])).values()].slice(0, 6);
   const mine = mixes(), why = because(tops2.slice(0, 8), m).slice(0, 2), w = week(m), moods = h.genres.filter((g) => g.mood), kinds = h.genres.filter((g) => !g.mood), lists = (h.genre && h.genre.playlists.length ? h.genre.playlists : h.lists) || [];
   const askMore = [{ type: "Button", variant: "secondary", key: "hask", icon: "magic", ...label(...aiWords(c)), onPressed: ev("page", "ask") }];
@@ -937,8 +951,8 @@ function homeView(st, c) {
 }
 function askView(st, c) {
   const a = st.ask || {}, x = a.mix, look = LOOKS[x && x.look || "sky"], saved = x && memory().made.some((y) => y.id === x.id);
-  const field = { type: "TextField", key: "aq", kind: "search", ...label("¿Qué quieres oír?", "What do you want to hear?"), maxLength: 200, value: "", onSubmitted: ev("ask", void 0, { timeoutMs: 3e4 }), trailingIcon: "arrow_forward" };
-  const mine = a.words ? [{ type: "Row", key: "aw", mainAxisAlignment: "end", children: [{ type: "Text", key: "awT", style: "p", bold: true, color: INK, background: GOLD, text: a.words, padding: 16, radius: "large", maxWidthFraction: 0.8 }] }] : [];
+  const field = { type: "TextField", key: "aq", kind: "search", ...label("¿Qué quieres oír?", "What do you want to hear?"), maxLength: 200, value: "", onSubmitted: ev("ask", void 0, { timeoutMs: 3e4 }), trailingIcon: "arrow_forward", ...tw("Pedir", "Ask", "trailingLabel") };
+  const mine = a.words ? [{ type: "Row", key: "aw", mainAxisAlignment: "end", children: [col("awB", [{ type: "Text", key: "awT", style: "p", bold: true, color: INK, text: a.words }], { background: GOLD, padding: { x: 16, y: 12 }, radius: "large", maxWidthFraction: 0.8 })] }] : [];
   if (a.failed) return [pageHead(...aiWords(c)), ...mine, { type: "Text", key: "af", style: "p", ...tw("No me salió nada con eso. Prueba con otras palabras, o en un minuto.", "Nothing came out of that. Try other words, or in a minute.") }, field];
   if (!x) return [pageHead(...aiWords(c)), { type: "Text", key: "ah", style: "p", color: FAINT, ...tw("Dime un momento, un ánimo o un pedazo de la letra. Solo le cuento a la IA los artistas que más oyes y lo que no quieres.", "Tell me a moment, a mood or a piece of the lyrics. I only tell the AI the artists you hear most and what you do not want.") }, field, ...ASKS.map(([es, en], n) => pill("as" + n, es, en, ev("ask", es, { timeoutMs: 3e4 })))];
   if (x.kind === "song") return [pageHead("¿Es alguna de estas?", "Is it one of these?", 28), ...mine, songList(x.songs, "ask"), field];
@@ -949,7 +963,7 @@ function askView(st, c) {
     { type: "Stack", key: "ac", h: 240, radius: "large", background: look[0], children: [
       ...waves("acw", look, w, 240, w - 70, 66, 68, 0.8),
       pic("acI", x.songs[0].i, 120, { w: void 0, h: void 0, radius: "full", positioned: { left: w - 126, top: 10, width: 112, height: 112 } }),
-      col("act", [big("acn", { text: x.name }, 28, look[3], { maxLines: 2 }), { type: "Text", key: "acy", style: "caption", maxLines: 2, color: look[3], text: x.why || x.songs.length + " canciones" }], { gap: 8, positioned: { left: 20, right: 96, bottom: 20 } }),
+      col("act", [big("acn", { text: x.name }, x.name.length > 20 ? 22 : 28, look[3], { maxLines: 3 }), { type: "Text", key: "acy", style: "caption", maxLines: 2, color: look[3], text: x.why || x.songs.length + " canciones" }], { gap: 8, positioned: { left: 20, right: 96, bottom: 20 } }),
       iconRound("acp", 60, look[3], "play", look[0], ev("playAll", "ask"), label("Escuchar", "Play"), { right: 20, bottom: 20 })
     ] },
     { type: "Row", key: "ab", gap: 8, children: [{ type: "ElevatedButton", key: "abS", icon: saved ? "check" : "bookmark", enabled: !saved, ...saved ? label("Guardada", "Saved") : label("Guardar como emisora", "Keep as a station"), onPressed: ev("keep") }] },
@@ -971,7 +985,7 @@ function resultsView(st) {
   ];
 }
 function searchView(st, c) {
-  const h = homeNow(), out = [big("st", tw("Buscar", "Search"), 34, PAPER), { type: "TextField", key: "q", kind: "search", ...label("Canción, artista o álbum", "Song, artist or album"), maxLength: 80, value: st.q || "", onChanged: "typing", onSubmitted: "search", trailingIcon: "search" }];
+  const h = homeNow(), out = [big("st", tw("Buscar", "Search"), 34, PAPER), { type: "TextField", key: "q", kind: "search", ...label("Canción, artista o álbum", "Song, artist or album"), maxLength: 80, value: st.q || "", onChanged: "typing", onSubmitted: "search", trailingIcon: "search", ...tw("Buscar", "Search", "trailingLabel") }];
   if ((st.sug || []).length) return [...out, col("sug", st.sug.map((t, n) => ({ type: "ListTile", key: "sg" + n, dense: true, title: t, leading: { type: "Icon", name: "search", color: "muted" }, onTap: ev("search", t) })))];
   if (st.res) return [...out, ...resultsView(st)];
   return [
@@ -994,6 +1008,7 @@ function mineView(st, c) {
     ] }] : [big("mt", tw("Mi música", "My music"), 34, PAPER)],
     ...saved.length ? [section("sav", "Sin conexión", "Offline", [songCards(saved, "saved")], ["Borrar", "Clear", ev("clearSaved")])] : [],
     ...m.made.length ? [section("made", "Emisoras que guardaste", "Stations you kept", m.made.map((x, n) => {
+      mayPlay(x.songs.slice(0, 1));
       const l = LOOKS[x.look] || LOOKS.sky;
       return row("md" + n, [pic("md" + n + "I", (x.songs[0] || {}).i, 48, { radius: "full", border: { width: 4, color: l[0] } }), col("md" + n + "C", [text("md" + n + "T", x.name, "p", { bold: true }), text("md" + n + "S", x.why || " ", "caption", { color: FAINT })], { flex: 1, gap: 4 }), { type: "IconButton", key: "md" + n + "X", icon: "close", ...label("Quitar " + x.name, "Remove " + x.name), onPressed: ev("unkeep", x.id) }], { gap: 12, padding: { y: 8 }, radius: "medium", onTap: ev("station", "made:" + x.id) });
     }))] : [],
@@ -1011,7 +1026,7 @@ function memoryView(st, c) {
     { type: "Text", key: "ms", style: "p", color: FAINT, ...tw("Está guardado en este aparato. La IA solo ve los artistas que más oyes y lo que no quieres, y solo cuando le pides algo.", "It is kept on this device. The AI only sees the artists you hear most and what you do not want, and only when you ask it for something.") },
     ...heard.length >= 5 ? [section("mh", "A qué horas oyes música", "When you hear music", [{ type: "Row", key: "mhR", crossAxisAlignment: "end", gap: 4, children: hours.map((n, h) => ({ type: "Column", key: "h" + h, flex: 1, h: n ? sizes[Math.round(n / most * 7)] : 16, radius: "small", background: n ? partColor(h) : SOFT, children: [{ type: "Spacer", key: "hx" + h }] })) }, { type: "Row", key: "mhL", mainAxisAlignment: "spaceBetween", children: ["0:00", "6:00", "12:00", "18:00", "23:00"].map((t, n) => text("hl" + n, t, "caption", { color: FAINT })) }])] : [],
     section("mf", "Lo que aprendí", "What I learned", all.length ? all.map((f, n) => row("mf" + n, [col("mfc" + n, [{ type: "Text", key: "mft" + n, style: "p", bold: true, maxLines: 2, ...tw(f.es, f.en) }, { type: "Text", key: "mfw" + n, style: "caption", color: FAINT, ...tw(f.why[0], f.why[1]) }], { flex: 1, gap: 4 }), { type: "IconButton", key: "mfx" + n, icon: "close", ...label("Olvidar: " + f.es, "Forget: " + f.en), onPressed: ev("forget", f.key) }], { gap: 8, padding: { y: 8 } })) : [{ type: "Text", key: "mfn", style: "p", color: FAINT, ...tw("Todavía nada. Escucha unas canciones y vuelve.", "Nothing yet. Hear a few songs and come back.") }]),
-    section("mt2", "Enséñame algo", "Teach me something", [{ type: "TextField", key: "tq", ...label("No me pongas canciones en vivo", "Do not play live versions"), maxLength: 120, value: "", onSubmitted: ev("teach", void 0, { timeoutMs: 28e3 }), trailingIcon: "add" }]),
+    section("mt2", "Enséñame algo", "Teach me something", [{ type: "TextField", key: "tq", ...label("No me pongas canciones en vivo", "Do not play live versions"), maxLength: 120, value: "", onSubmitted: ev("teach", void 0, { timeoutMs: 28e3 }), trailingIcon: "add", ...tw("Enseñar", "Teach", "trailingLabel") }]),
     { type: "TextButton", key: "mz", ...label("Borrar todo lo que sé", "Erase all I know"), confirm: "¿Borrar todo lo que aprendí de ti? Tus favoritas se quedan.", confirmEn: "Erase all I learned of you? Your favorites stay.", onPressed: ev("forgetAll") }
   ];
 }
@@ -1024,7 +1039,7 @@ function detailView(st, c) {
     { type: "Stack", key: "dH", h: 240, radius: "large", background: look[0], children: [
       ...waves("dw", look, w, 240, w - 80, 76, 82, 0.9),
       ...d.i || d.songs[0] ? [pic("dI", d.i || d.songs[0].i, 160, { w: void 0, h: void 0, radius: "full", positioned: { left: w - 146, top: 10, width: 132, height: 132 } })] : [],
-      { type: "IconButton", key: "back", icon: "arrow_back", color: look[3], ...label("Volver", "Back"), onPressed: ev("back"), positioned: { left: 4, top: 4, width: 48, height: 48 } },
+      iconRound("back", 48, look[0] + "00", "arrow_back", look[3], ev("back"), label("Volver", "Back"), { left: 4, top: 4 }),
       col("dC", [{ type: "Text", key: "dK", style: "caption", bold: true, color: look[3], ...tw(kind[0], kind[1]) }, big("dT", { text: d.t }, d.t.length > 22 ? 22 : 28, look[3], { maxLines: 2 }), ...d.a ? [text("dA", d.a, "caption", { color: look[3] })] : []], { gap: 4, positioned: { left: 20, right: 92, bottom: 18 } }),
       ...d.songs.length ? [iconRound("dP", 60, look[3], "play", look[0], ev("playAll", "detail"), label("Escuchar", "Play"), { right: 20, bottom: 18 })] : []
     ] },
@@ -1035,6 +1050,8 @@ function detailView(st, c) {
     ...(d.similar || []).length ? [section("dSim", "Artistas similares", "Similar artists", [people("ds", d.similar)])] : []
   ];
 }
+var TABS = [["home", "home", "Emisoras", "Stations"], ["search", "search", "Buscar", "Search"], ["mine", "heart", "Mi música", "My music"]];
+var menu = (tab, under) => row("menu", [row("pill", TABS.map(([id, icon, es, en]) => id === tab ? row("tab-" + id, [{ type: "Icon", key: "ti-" + id, name: icon, size: 24, color: INK }, { type: "Text", key: "tt-" + id, style: "p", bold: true, maxLines: 1, color: INK, ...tw(es, en) }], { gap: 8, padding: { x: 16 }, h: 40, radius: "full", background: GOLD, onTap: ev("tab", id) }) : iconRound("tab-" + id, 40, SOFT + "00", icon, PAPER, ev("tab", id), label(es, en))), { gap: 12, padding: 4, radius: "full", background: "#3A2780", border: { width: 1, color: "#5B45B0" } })], { mainAxisAlignment: "center", positioned: { left: 0, right: 0, bottom: under > 80 ? under - 4 : under + 8 } });
 async function screen(ctx) {
   const st = ctx && ctx.state || {}, size = ctx && ctx.size || {}, insets = ctx && ctx.insets || {}, tv = !!ctx && ctx.device === "tv";
   const c = { tv, w: size.width || (tv ? 960 : 390), top: insets.top || 0, pad: tv ? 48 : 16, claudia: !!(ctx && ctx.installed && ctx.installed[AI]) };
@@ -1044,18 +1061,15 @@ async function screen(ctx) {
   return {
     type: "Scaffold",
     immersive: true,
-    background: INK,
     ...waiting ? { every: { ms: 1500, event: "tick" } } : {},
     ...inner ? { onBack: "back" } : {},
-    ...first ? {} : { bottomNavigationBar: { type: "NavigationBar", key: "tabs", value: tab, onChanged: "tab", background: DEEP, items: [
-      { key: "home", icon: "home", label: "Emisoras", labelEn: "Stations" },
-      { key: "search", icon: "search", label: "Buscar", labelEn: "Search" },
-      { key: "mine", icon: "heart", label: "Mi música", labelEn: "My music" }
-    ] } },
-    body: { type: "SingleChildScrollView", key: "body-" + (first ? "first" : d ? d.type + "-" + (d.id || d.t).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) : st.page || tab), flex: 1, gap: 0, crossAxisAlignment: "stretch", background: INK, children: [
+    ...first || !tv ? {} : { bottomNavigationBar: { type: "NavigationBar", key: "tabs", value: tab, onChanged: "tab", items: TABS.map(([key, icon, es, en]) => ({ key, icon, label: es, labelEn: en })) } },
+    body: { type: "Stack", key: "all", flex: 1, background: INK, children: [{ positioned: FILL, type: "SingleChildScrollView", key: "body-" + (first ? "first" : d ? d.type + "-" + (d.id || d.t).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) : st.page || tab), flex: 1, gap: 0, crossAxisAlignment: "stretch", background: INK, children: [
+      ...playableCards(),
       ...home2 ? home2.head : [],
-      col("in", body, { gap: 32, padding: { x: c.pad, top: home2 && home2.head.length ? 24 : 0, bottom: 32 }, ...home2 && home2.head.length ? {} : { margin: { top: c.top > 40 ? 48 : c.top > 24 ? 32 : 24 } } })
-    ] }
+      col("in", body, { gap: st.page === "ask" ? 16 : 32, padding: { x: c.pad, top: home2 && home2.head.length ? 24 : 0, bottom: 48 }, ...home2 && home2.head.length ? {} : { margin: { top: c.top > 40 ? 48 : c.top > 24 ? 32 : 24 } } }),
+      ...first || tv ? [] : [{ type: "Spacer", key: "under", h: (insets.bottom || 0) > 80 ? 200 : 120 }]
+    ] }, ...first || tv ? [] : [menu(tab, insets.bottom || 0)]] }
   };
 }
 
@@ -1366,7 +1380,7 @@ async function playerEvent(event) {
 }
 async function playerSlot() {
   const es = !/^en/i.test(String(kino.lang || ""));
-  return { items: [{ id: "more", icon: "add", label: es ? "Más así" : "More like it" }, { id: "less", icon: "remove", label: es ? "Menos así" : "Less like it" }] };
+  return { items: [{ id: "more", icon: "add", label: es ? "Más" : "More" }, { id: "less", icon: "remove", label: es ? "Menos" : "Less" }] };
 }
 async function playerSlotAction(event) {
   const m = memory(), last = m.log[m.log.length - 1], song = last && { ...m.songs[last[0]], id: last[0] };
