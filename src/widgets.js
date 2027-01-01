@@ -52,21 +52,21 @@ export const tvTop = (tab, ink, paper, on = ink) => row("tvT", [big("brand", { t
 
 /** A station, as wide as the screen. */
 export function stationHero(s, { w, tv, top, more }) {
-  const look = LOOKS[s.look] || LOOKS.sun, h = tv ? 400 : 480, cx = tv ? w * 0.74 : w - 145, cy = tv ? 205 : 196 + top / 2, size = tv ? 220 : 180;
+  const look = LOOKS[s.look] || LOOKS.sun, h = tv ? 320 : 480, cx = tv ? w * 0.78 : w - 145, cy = tv ? 182 : 196 + top / 2, size = 180;
   return { type: "Stack", key: "hero", h, background: look[0], onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
     ...waves("hw", look, w, h, cx, cy, size / 2 + 20, tv ? 1.3 : 1), disc("hc", s.cover, cx, cy, size),
     ...(tv ? [col("tvC", [tvTop("home", look[3], look[0])], { positioned: { left: 48, right: 48, top: 20 } })]
       : [big("brand", { text: "Music" }, 19, look[3], { positioned: { left: 22, top: top + 20 } }), round("toMemory", 48, look[0] + "00", "settings", look[3], ev("page", "memory"), label("Ajustes", "Settings"), { right: 64, top: top + 6 })]),
-    col("ht", [big("hn", tw(s.name[0], s.name[1]), tv ? 46 : 38, look[3], { maxLines: 3 }), { type: "Text", key: "hy", style: "p", maxLines: 3, color: look[3], ...tw(s.why[0], s.why[1]) },
-      ...(tv ? [row("hb", [{ type: "ElevatedButton", key: "hplay", icon: "play", autofocus: true, ...label("Escuchar", "Play"), onPressed: ev("station", s.id) }, ...more], { gap: 12, padding: { top: 8 } })] : [])],
-      { gap: 8, positioned: { left: tv ? 48 : 22, ...(tv ? { width: Math.round(w * 0.52) } : { right: 112 }), bottom: 24 } }),
+    col("ht", [big("hn", tw(s.name[0], s.name[1]), tv ? 36 : 38, look[3], { maxLines: tv ? 2 : 3 }), { type: "Text", key: "hy", style: "p", maxLines: tv ? 1 : 3, color: look[3], ...tw(s.why[0], s.why[1]) },
+      ...(tv ? [row("hb", [{ type: "ElevatedButton", key: "hplay", icon: "play", autofocus: true, ...label("Escuchar", "Play"), onPressed: ev("station", s.id) }, ...more], { gap: 12, padding: { top: 4 } })] : [])],
+      { gap: 8, positioned: { left: tv ? 48 : 22, ...(tv ? { width: Math.round(w * 0.52) } : { right: 112 }), bottom: tv ? 16 : 24 } }),
     ...(tv ? [] : [round("hplay", 72, look[3], "play", look[0], ev("station", s.id), label("Escuchar esta emisora", "Play this station"), { right: 22, bottom: 24 })]),
   ] };
 }
 /** The dial under it: the station tuned in the middle, the ones beside it a tap away. */
 export function dial(all, at, { w, tv }) {
   const name = (s, n, on) => s ? { type: "Stack", key: "dl" + n, flex: 1, h: 64, ...(on ? {} : { onTap: ev("tune", s.id) }), children: [{ type: "Text", key: "dt" + n, style: "p", maxLines: 2, textAlign: "center", bold: on, color: on ? "#FFFFFF" : FAINT, ...tw(s.name[0], s.name[1]), positioned: { left: 4, right: 4, top: 14 } }] } : { type: "Spacer", key: "dl" + n, flex: 1 };
-  return { type: "Stack", key: "dial", h: 96, background: DEEP, onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
+  return { type: "Stack", key: "dial", h: tv ? 80 : 96, background: DEEP, onSwipeLeft: ev("turn", "1"), onSwipeRight: ev("turn", "-1"), children: [
     { type: "Image", key: "marks", url: MARKS, fit: "width", aspect: "5:1", alt: "", positioned: { left: 0, right: 0, bottom: 0 } },
     row("dn", [name(all[at - 1], 0), name(all[at], 1, true), name(all[at + 1], 2)], { positioned: { left: 0, right: 0, top: 0, height: 64 } }),
     { type: "Column", key: "needle", background: GOLD, radius: "small", children: [{ type: "Spacer", key: "needleS" }], positioned: { left: Math.round(w / 2) - 2, bottom: 0, width: 4, height: 34 } }] };

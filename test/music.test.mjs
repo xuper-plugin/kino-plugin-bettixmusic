@@ -43,6 +43,7 @@ async function run(fn, args = [], ctl = {}) {
   return Object.assign(r.output, { asked });
 }
 
+const HEIGHTS = [16, 24, 32, 40, 48, 64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640];
 // An open screen: keeps its state as Kino does and checks each drawing against Kino's limits.
 async function app(ctl = {}) {
   const store = {}, asked = [], net = youtube(ctl, asked);
@@ -66,6 +67,8 @@ async function app(ctl = {}) {
     let nodes = 0;
     (function walk(n) { if (Array.isArray(n)) return n.forEach(walk); if (!n || typeof n !== "object") return; if (n.type) { nodes++; if (n.key) keys.push(n.key); } Object.values(n).forEach(walk); })(tree);
     assert.ok(nodes < 600, "nodes: " + nodes);
+    // Kino drops a whole node whose height is not one of its own.
+    (function sizes(n) { if (Array.isArray(n)) return n.forEach(sizes); if (!n || typeof n !== "object") return; for (const k of ["h", "w"]) if (typeof n[k] === "number" && n.type) assert.ok(HEIGHTS.includes(n[k]), n.key + " " + k + " " + n[k]); Object.values(n).forEach(sizes); })(tree);
     assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), [], "repeated keys");
     return JSON.stringify(tree);
   };
@@ -309,6 +312,7 @@ test("the icon on the Home screen: offered once on a phone, always in the settin
   const tv = await app({ tv: true });
   globalThis.kino.device = "tv";
   assert.equal((await tv.press("skip")).ui, undefined);
+  await tv.press("open");
   has(await tv.view(), "Emisoras", "Buscar", "Mi música");
   assert.doesNotMatch(await tv.view(), /NavigationBar/); // its sections are at the top of the page
   await tv.press("tab", "search");
