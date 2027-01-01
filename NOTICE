@@ -1,4 +1,7 @@
-Kino plugin: Internet Archive
-Copyright 2026 kinotvapp
+Kino plugin: BettixMusic
+Copyright 2026-2027 xuper-plugin
+
+How it asks YouTube Music and reads its answers (src/youtube.js, src/audio.js) is based on kino-plugin-ytmusic by JuandreXter
+(https://github.com/JuandreXter/kino-plugin-ytmusic), Apache License 2.0, and its lyrics on kino-plugin-lyrics-ytmusic by kinotvapp.
 
 Licensed under the Apache License, Version 2.0. See the LICENSE file.

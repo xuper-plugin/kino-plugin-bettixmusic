@@ -1,19 +1,18 @@
 {
   "id": "bettixmusic",
   "name": "BettixMusic",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "apiVersion": 37,
   "entry": "plugin.js",
-  "visualBrowser": true,
   "browser": true,
   "description": "Escucha las canciones del momento con su letra, explora por género y guarda tus favoritas",
   "author": "xuper-plugin",
   "discoverable": false,
   "hosts": [
-    "cinebetix.com",
-    "yt3.googleusercontent.com"
+    "music.youtube.com",
+    "www.youtube.com",
+    "*.googlevideo.com"
   ],
-  "streamHosts": "any",
   "capabilities": [
     "search",
     "home",
@@ -22,7 +21,10 @@
     "resolve",
     "screen",
     "queue",
-    "lyrics"
+    "lyrics",
+    "storageLarge",
+    "byteSource",
+    "download"
   ],
   "screen": {
     "label": "BettixMusic",
@@ -45,23 +47,5 @@
     "background": "#0A0810",
     "surface": "#1A1425"
   },
-  "icon": "icon.png",
-  "settings": [
-    {
-      "key": "verificar",
-      "label": "Verificar (pasar el control humano)",
-      "labelEn": "Verify (pass the human check)",
-      "type": "action"
-    },
-    {
-      "key": "cookieHeader",
-      "label": "Cookie de sesión (o pégala a mano)",
-      "labelEn": "Session cookie (or paste by hand)",
-      "type": "password"
-    }
-  ],
-  "signature": {
-    "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "885627b0561002c46f94b3d5e347ed44d13d4d8d8ca935e85f7c1a82558e7264e2b37fd2c417b2124b0340ebdbad451ce5f547b9531da87ef31d4f17859ce10c"
-  }
+  "icon": "icon.png"
 }

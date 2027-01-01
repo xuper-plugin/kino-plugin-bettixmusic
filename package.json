@@ -1,0 +1,16 @@
+{
+  "name": "kino-plugin-bettixmusic",
+  "private": true,
+  "type": "module",
+  "description": "Kino plugin: music from YouTube Music as a guest, with its own screens, queue and lyrics.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check:built": "node scripts/build.mjs --check",
+    "test": "node --test test/*.test.mjs",
+    "validate": "node sdk/validate.mjs . --repo xuper-plugin/kino-plugin-bettixmusic"
+  },
+  "devDependencies": {
+    "esbuild": "^0.21.0"
+  }
+}
